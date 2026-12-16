@@ -1,6 +1,7 @@
 #include "ugtoggle.h"
 
 #include <math.h>
+#include <algorithm>
 
 #include <QFontMetrics>
 #include <QPainter>
@@ -31,52 +32,37 @@ void UGToggle::setState(bool state) { forceState(state); }
 //=========================================================
 void UGToggle::setOnText(const QString& text)
 {
+    if (m_onText == text) return;
+    m_textSize = QSize();
     m_onText = text;
     update();
 }
 //=========================================================
 void UGToggle::setOffText(const QString& text)
 {
+    if (m_offText == text) return;
+    m_textSize = QSize();
     m_offText = text;
     update();
 }
 //=========================================================
 void UGToggle::_onTimerTick()
 {
-    if (isActive())
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
     {
-        if (!isVisible())
+        const unsigned int target = isActive() ? m_animationMax : 0;
+        if (m_slideAnimation == target)
         {
             m_timer.stop();
-            m_slideAnimation = m_animationMax;
+            break;
         }
-        else if (m_slideAnimation == m_animationMax)
-            m_timer.stop();
-        else
-        {
-            unsigned int diff = labs((int)m_animationMax - (int)m_slideAnimation);
-            float toSum       = (float)diff / 5.0f;
-            m_slideAnimation += ceil(toSum);
-        }
+        const unsigned int diff = m_slideAnimation > target ? m_slideAnimation - target : target - m_slideAnimation;
+        const unsigned int increment = static_cast<unsigned int>(std::ceil(diff / 5.0f));
+        if (m_slideAnimation < target) m_slideAnimation += increment;
+        else m_slideAnimation -= increment;
     }
-    else
-    {
-        if (!isVisible())
-        {
-            m_timer.stop();
-            m_slideAnimation = 0;
-        }
-        else if (m_slideAnimation == 0)
-            m_timer.stop();
-        else
-        {
-            unsigned int diff = m_slideAnimation;
-            float toSum       = (float)diff / 5.0f;
-            m_slideAnimation -= ceil(toSum);
-        }
-    }
-
-    repaint();
+    if (steps) update();
 }
 //=========================================================
 void UGToggle::paintEvent(QPaintEvent* event)
@@ -87,7 +73,7 @@ void UGToggle::paintEvent(QPaintEvent* event)
     painter.setRenderHint(QPainter::Antialiasing, true);
 
     painter.fillPath(m_path, UltraGui::transient(palette().base().color(), palette().accent().color(),
-                                                 ((float)m_slideAnimation / (float)m_animationMax) * 255.0f));
+                                                 (m_animationMax ? ((float)m_slideAnimation / (float)m_animationMax) * 255.0f : 0.0f)));
 
     painter.setPen(QPen(Qt::PenStyle::NoPen));
     painter.setBrush(palette().alternateBase());
@@ -98,6 +84,14 @@ void UGToggle::paintEvent(QPaintEvent* event)
     const int textAreaWidth = width() - height();
     if (textAreaWidth > 0)
     {
+        if (m_textSize != size() || m_textFont != font())
+        {
+            m_textSize = size();
+            m_textFont = font();
+            const QFontMetrics metrics(font());
+            m_elidedOnText = metrics.elidedText(m_onText, Qt::ElideRight, textAreaWidth);
+            m_elidedOffText = metrics.elidedText(m_offText, Qt::ElideRight, textAreaWidth);
+        }
         const int offset = static_cast<int>(m_slideAnimation);
         const QRect onTextArea(offset - textAreaWidth, 0, textAreaWidth, height());
         const QRect offTextArea(height() + offset, 0, textAreaWidth, height());
@@ -108,16 +102,14 @@ void UGToggle::paintEvent(QPaintEvent* event)
 
         if (!m_onText.isEmpty())
         {
-            const QString displayed = QFontMetrics(font()).elidedText(m_onText, Qt::ElideRight, textAreaWidth);
             painter.setPen(palette().highlightedText().color());
-            painter.drawText(onTextArea, Qt::AlignCenter, displayed);
+            painter.drawText(onTextArea, Qt::AlignCenter, m_elidedOnText);
         }
 
         if (!m_offText.isEmpty())
         {
-            const QString displayed = QFontMetrics(font()).elidedText(m_offText, Qt::ElideRight, textAreaWidth);
             painter.setPen(palette().text().color());
-            painter.drawText(offTextArea, Qt::AlignCenter, displayed);
+            painter.drawText(offTextArea, Qt::AlignCenter, m_elidedOffText);
         }
 
         painter.restore();
@@ -126,7 +118,8 @@ void UGToggle::paintEvent(QPaintEvent* event)
 //=========================================================
 void UGToggle::resizeEvent(QResizeEvent* event)
 {
-    m_animationMax = width() - height();
+    m_animationMax = std::max(0, width() - height());
+    m_slideAnimation = std::min(m_slideAnimation, m_animationMax);
     m_path         = QPainterPath(QPoint(height() / 2, 0));
     m_path.lineTo(width() - (height() / 2), 0);
     m_path.arcTo(QRect(width() - height(), 0, height(), height()), 90, -180);

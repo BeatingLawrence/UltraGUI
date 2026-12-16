@@ -5,6 +5,7 @@
 #include <QString>
 
 #include "types.h"
+#include "ugconfiguration.h"
 #include "ultragui_global.h"
 
 namespace gui

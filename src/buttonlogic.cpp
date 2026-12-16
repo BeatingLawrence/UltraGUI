@@ -2,6 +2,8 @@
 
 #include <QMouseEvent>
 
+#include "ugconfiguration.h"
+
 using namespace gui;
 
 //=========================================================
@@ -60,8 +62,10 @@ void ButtonLogic::_onEnter()
         case Pressed:
             break;
         case Active:
+            if (m_conf.hovering && !m_hovering) _fadeIn();
             break;
         case ActivePressed:
+            if (m_conf.hovering && !m_hovering) _fadeIn();
             break;
     }
 }
@@ -82,6 +86,7 @@ void ButtonLogic::_onLeave()
             if (m_conf.hovering) _notifyAspectChange(false);
             break;
         case Active:
+            if (m_hovering) _fadeOut();
             break;
         case ActivePressed:
             _fadeOut();
@@ -232,8 +237,8 @@ void ButtonLogic::click() {}
 //=========================================================
 void ButtonLogic::configureHovering(bool enable)
 {
-    m_conf.hovering = enable;
-    setMouseTracking(enable);
+    m_conf.hovering = enable && UGConfiguration::instance().pointingDevice() == PointingDevice::Mouse;
+    setMouseTracking(m_conf.hovering);
     // force state machine reset
     _resetStateMachine();
 }

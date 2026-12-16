@@ -6,7 +6,8 @@
 // - Accent: progress fill.
 
 #include <QObject>
-#include <QTimer>
+#include <QPainterPath>
+#include "private/animationtimer.h"
 #include <QWidget>
 
 #include "ultragui_global.h"
@@ -20,13 +21,17 @@ namespace gui
        private:
         static const int RefreshPeriodMs;
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         uint32_t m_setPoint;
 
         uint32_t m_progress;
 
         uint32_t m_pixels;
+        QPainterPath m_backgroundPath, m_barPath;
+        QSize m_geometrySize;
+        bool m_geometryRounded = false;
+        uint32_t m_geometryPixels = 0;
 
         bool m_rounded;
 

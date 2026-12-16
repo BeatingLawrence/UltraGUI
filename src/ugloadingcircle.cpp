@@ -3,31 +3,36 @@
 #include <algorithm>
 #include <cmath>
 #include <QPainter>
+#include <QResizeEvent>
 
 using namespace gui;
 
 void UGLoadingCircle::_tick()
 {
-    if (m_ccw)
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
     {
-        m_animation -= m_toSum;
-
-        if (m_animation <= 0)
+        if (m_ccw)
         {
-            m_animation = 359;
-        }
-    }
-    else
-    {
-        m_animation += m_toSum;
+            m_animation -= m_toSum;
 
-        if (m_animation >= 359)
+            if (m_animation <= 0)
+            {
+                m_animation = 359;
+            }
+        }
+        else
         {
-            m_animation = 0;
-        }
-    }
+            m_animation += m_toSum;
 
-    repaint();
+            if (m_animation >= 359)
+            {
+                m_animation = 0;
+            }
+        }
+
+    }
+    if (steps) update();
 }
 //=========================================================
 void UGLoadingCircle::paintEvent(QPaintEvent* event)
@@ -42,25 +47,27 @@ void UGLoadingCircle::paintEvent(QPaintEvent* event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    const int minSide  = std::max(1, std::min(width(), height()));
-    const int penWidth = std::max(1, minSide / 10);
-    const qreal side   = std::max<qreal>(1.0, minSide - penWidth - 2);
-
-    QRectF arcRect(0.0, 0.0, side, side);
-    arcRect.moveCenter(QPointF(width() / 2.0, height() / 2.0));
-
-    painter.setPen(QPen(palette().windowText().color(), penWidth, Qt::SolidLine, Qt::RoundCap));
+    painter.setPen(QPen(palette().windowText().color(), m_penWidth, Qt::SolidLine, Qt::RoundCap));
     painter.setBrush(Qt::NoBrush);
 
-    int spanDegrees = 1;
-    if (m_progress >= 100)
-        spanDegrees = 360;
-    else
-        spanDegrees = std::max(1, static_cast<int>(std::round((m_progress / 100.0f) * 359.0f)));
-
     const int startAngle16 = (m_ccw ? m_animation : -m_animation) * 16;
-    const int spanAngle16  = (m_ccw ? spanDegrees : -spanDegrees) * 16;
-    painter.drawArc(arcRect, startAngle16, spanAngle16);
+    const int spanAngle16  = (m_ccw ? m_spanDegrees : -m_spanDegrees) * 16;
+    painter.drawArc(m_arcRect, startAngle16, spanAngle16);
+}
+//=========================================================
+void UGLoadingCircle::_updateGeometry()
+{
+    const int minSide = std::max(1, std::min(width(), height()));
+    m_penWidth = std::max(1, minSide / 10);
+    const qreal side = std::max<qreal>(1, minSide - m_penWidth - 2);
+    m_arcRect = QRectF(0, 0, side, side);
+    m_arcRect.moveCenter(QPointF(width() / 2.0, height() / 2.0));
+}
+
+void UGLoadingCircle::resizeEvent(QResizeEvent* event)
+{
+    _updateGeometry();
+    QWidget::resizeEvent(event);
 }
 //=========================================================
 UGLoadingCircle::UGLoadingCircle(QWidget* parent)
@@ -72,13 +79,16 @@ UGLoadingCircle::UGLoadingCircle(QWidget* parent)
       m_toSum(4),
       m_ccw(false)
 {
+    _updateGeometry();
     m_timer.setInterval(10);
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(_tick()));
 }
 //=========================================================
 void UGLoadingCircle::setLoading(bool state)
 {
+    if (m_loading == state) return;
     m_loading = state;
+    update();
 
     if (state)
     {
@@ -92,7 +102,10 @@ void UGLoadingCircle::setLoading(bool state)
 //=========================================================
 void UGLoadingCircle::setProgress(uint8_t progress)
 {
-    m_progress = std::min<uint8_t>(progress, 100);
+    progress = std::min<uint8_t>(progress, 100);
+    if (m_progress == progress) return;
+    m_progress = progress;
+    m_spanDegrees = progress >= 100 ? 360 : std::max(1, static_cast<int>(std::round((progress / 100.0f) * 359.0f)));
     update();
 }
 //=========================================================

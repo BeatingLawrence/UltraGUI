@@ -4,7 +4,7 @@
 // QPalette roles used by UGLoadingDots:
 // - WindowText: pen and fill for animated dots.
 
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QWidget>
 
 #include "ultragui_global.h"
@@ -18,7 +18,7 @@ namespace gui
         Q_OBJECT
 
        private:
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         QRectF m_dot;
 

@@ -1,13 +1,22 @@
 #include "ugscroll.h"
 
+#include <algorithm>
+#include <cmath>
 #include <math.h>
 
 #include <QMouseEvent>
 #include <QPainter>
 
+#include "ugconfiguration.h"
 #include "ultragui.h"
 
 using namespace gui;
+
+namespace
+{
+constexpr int AnimationStepMs = 15;
+constexpr int AnimationDurationMs = 220;
+}  // namespace
 
 //=========================================================
 void UGScroll::_computeGeometry()
@@ -78,6 +87,7 @@ void UGScroll::_incrementSelector()
     }
 
     m_animation          = 0;
+    m_animationElapsed   = 0;
     m_animationDirection = true;
     m_timer.start();
 }
@@ -95,6 +105,7 @@ void UGScroll::_decrementSelector()
     }
 
     m_animation          = m_labelWidth;
+    m_animationElapsed   = 0;
     m_animationDirection = false;
     m_timer.start();
 }
@@ -173,26 +184,24 @@ uint32_t UGScroll::_prev()
 //=========================================================
 void UGScroll::_tick()
 {
-    float toSum = abs((float)(((int)m_labelWidth / 2) - (int)m_animation)) / ((float)m_labelWidth / 2.0f);
-    toSum       = (1.0f - toSum) * 8;
-    uint32_t intToSum = ceil(toSum);
-    intToSum          = intToSum == 0 ? 1 : intToSum;
+    const qint64 steps = m_timer.takeSteps();
+    if (steps <= 0) return;
 
-    if (m_animationDirection)
-    {
-        m_animation += intToSum;
-    }
-    else
-    {
-        m_animation -= intToSum;
-    }
+    m_animationElapsed = std::min<uint32_t>(
+        AnimationDurationMs,
+        m_animationElapsed + static_cast<uint32_t>(steps * AnimationStepMs));
 
-    if (m_animation == 0 || m_animation == m_labelWidth)
+    const float progress = static_cast<float>(m_animationElapsed) / static_cast<float>(AnimationDurationMs);
+    const float eased    = progress * progress * (3.0f - 2.0f * progress);
+    const auto offset    = static_cast<uint32_t>(std::lround(eased * static_cast<float>(m_labelWidth)));
+    m_animation          = m_animationDirection ? offset : m_labelWidth - offset;
+
+    if (m_animationElapsed >= AnimationDurationMs)
     {
+        m_animation = m_animationDirection ? m_labelWidth : 0;
         m_timer.stop();
     }
-
-    repaint();
+    update();
 }
 //=========================================================
 void UGScroll::paintEvent(QPaintEvent* event)
@@ -358,14 +367,17 @@ UGScroll::UGScroll(QWidget* parent)
       m_hovering(UGScroll::HE_NoHovering),
       m_pressed(UGScroll::PE_NoPressing),
       m_selector(0),
+      m_animation(0),
+      m_animationElapsed(0),
       m_hideGrayed(false),
       m_isRounded(true),
       m_geometryRequired(true),
-      m_touchScreenMode(false),
-      m_animationDirection(false)
+      m_touchScreenMode(UGConfiguration::instance().pointingDevice() == PointingDevice::TouchScreen),
+      m_animationDirection(false),
+      m_timer(this)
 {
-    m_timer.setInterval(15);
-    setMouseTracking(true);
+    m_timer.setInterval(AnimationStepMs);
+    setMouseTracking(!m_touchScreenMode);
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(_tick()));
 }
 //=========================================================

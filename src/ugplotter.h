@@ -7,6 +7,8 @@
 // - Accent: plotted data curve.
 	
 #include <QWidget>
+#include <QPainterPath>
+#include "private/paintcache.h"
 
 #include "ultragui_global.h"
 
@@ -37,6 +39,15 @@ namespace gui
         bool m_selected, m_paused, m_externalPaint;
 
         virtual void paintEvent(QPaintEvent* event) override;
+
+        detail::PaintCache m_background, m_timeAxis;
+        QPainterPath m_trace;
+        QSize m_traceSize;
+        qreal m_traceRatio = 0;
+        bool m_traceDirty = true;
+        void _drawBackground(QPainter& painter);
+        void _drawTimeAxis(QPainter& painter);
+        void _buildTrace(qreal ratio);
 
         void _drawFloat(QPainter& painter, float number, const QPointF& pos, bool alignRight = false);
 

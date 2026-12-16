@@ -1,6 +1,8 @@
 #include "uglogger.h"
 
+#include <algorithm>
 #include <QPaintEvent>
+#include <QFontMetrics>
 #include <QPainter>
 
 using namespace gui;
@@ -18,23 +20,27 @@ uint8_t UGLogger::_alpha(unsigned int index, unsigned int lastIndex)
 //================================================================
 void UGLogger::_tick()
 {
-    m_animation++;
-    repaint();
-
-    if (m_animation != 20) return;  // animation end
-
-    m_animation = 0;
-
-    if (m_queue.empty())
-        m_timer.stop();
-
-    else
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
     {
-        m_entries.push_front(qMakePair(m_queue.back().first, m_queue.back().second));
-        m_queue.pop_back();
+        m_animation++;
 
-        if ((uint32_t)m_entries.size() > (m_numberOfLines + 1)) m_entries.pop_back();
+        if (m_animation != 20) continue;  // animation end
+
+        m_animation = 0;
+
+        if (m_queue.empty())
+            m_timer.stop();
+
+        else
+        {
+            m_entries.push_front(qMakePair(m_queue.back().first, m_queue.back().second));
+            m_queue.pop_back();
+
+            if ((uint32_t)m_entries.size() > (m_numberOfLines + 1)) m_entries.pop_back();
+        }
     }
+    if (steps) update();
 }
 //================================================================
 void UGLogger::mouseDoubleClickEvent(QMouseEvent* event)
@@ -52,9 +58,17 @@ void UGLogger::paintEvent(QPaintEvent* event)
     painter.setRenderHint(QPainter::Antialiasing, false);
     QColor standardColor = palette().windowText().color();
     painter.setPen(QPen(QBrush(standardColor), 1));
-    QFont widgetFont = font();
-    widgetFont.setPointSize((height() / m_numberOfLines) - 2);
-    painter.setFont(widgetFont);
+    if (m_fontHeight != height() || m_sourceFont != font())
+    {
+        m_fontHeight = height();
+        m_sourceFont = font();
+        m_lineFont = font();
+        const int lineHeight = std::max(1, int(height() / m_numberOfLines) - 2);
+        m_lineFont.setPixelSize(lineHeight);
+        while (m_lineFont.pixelSize() > 1 && QFontMetrics(m_lineFont).height() > lineHeight)
+            m_lineFont.setPixelSize(m_lineFont.pixelSize() - 1);
+    }
+    painter.setFont(m_lineFont);
 
     //=====================================================BORDER
 
@@ -129,6 +143,8 @@ void UGLogger::push(const QString& message, const QColor& textColor)
 //================================================================
 void UGLogger::clear()
 {
+    m_timer.stop();
+    m_animation = 0;
     m_entries.clear();
     m_queue.clear();
     update();

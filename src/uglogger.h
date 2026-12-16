@@ -4,7 +4,7 @@
 // QPalette roles used by UGLogger:
 // - WindowText: default text color (and border/glow when not overridden per row).
 
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QWidget>
 
 #include "ultragui_global.h"
@@ -22,13 +22,15 @@ namespace gui
 
         unsigned int m_animation;  // 0~20
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         bool m_border;
 
         bool m_aura;
 
         uint32_t m_numberOfLines;
+        QFont m_sourceFont, m_lineFont;
+        int m_fontHeight = -1;
 
         uint8_t _alpha(unsigned int index, unsigned int lastIndex);
 

@@ -14,6 +14,11 @@ void UGSegDisplay::paintEvent(QPaintEvent* event)
 {
     (void)event;
     QPainter painter(this);
+    m_face.paint(painter, *this, [this](QPainter& layer) { _draw(layer); });
+}
+
+void UGSegDisplay::_draw(QPainter& painter)
+{
     painter.setRenderHint(QPainter::Antialiasing);
 
     auto str      = _print();
@@ -353,7 +358,10 @@ UGSegDisplay::~UGSegDisplay() {}
 //=========================================================
 void UGSegDisplay::setValue(float value)
 {
-    m_value = _normalize(value);
+    const float normalized = _normalize(value);
+    if (m_value == normalized || (std::isnan(m_value) && std::isnan(normalized))) return;
+    m_value = normalized;
+    m_face.invalidate();
     update();
 }
 //=========================================================
@@ -363,24 +371,28 @@ void UGSegDisplay::setDigitsNum(uint8_t integer, uint8_t decimal)
 
     m_int = integer;
     m_dec = decimal;
+    m_face.invalidate();
     update();
 }
 //=========================================================
 void UGSegDisplay::setUnit(const QString& unit)
 {
     m_unit = unit;
+    m_face.invalidate();
     update();
 }
 //=========================================================
 void UGSegDisplay::drawBorder(bool state)
 {
     m_border = state;
+    m_face.invalidate();
     update();
 }
 //=========================================================
 void UGSegDisplay::setAutoMinus(bool state)
 {
     m_autominus = state;
+    m_face.invalidate();
     update();
 }
 //=========================================================

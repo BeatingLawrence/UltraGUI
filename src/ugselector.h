@@ -5,7 +5,7 @@
 // - Accent: selected section background.
 // - ButtonText (Normal/Disabled): normal and grayed entry text.
 
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QWidget>
 
 #include "types.h"
@@ -26,7 +26,7 @@ namespace gui
 
         uint32_t m_animation;
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         bool m_clicked;
 

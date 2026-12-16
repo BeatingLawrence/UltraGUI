@@ -7,7 +7,9 @@
 #include <QPainterPathStroker>
 #include <QPixmap>
 #include <QResizeEvent>
+#include <algorithm>
 
+#include "ugconfiguration.h"
 #include "ultragui.h"
 
 using namespace gui;
@@ -24,6 +26,7 @@ UGButton::UGButton(QWidget* parent)
       m_timer(this)
 {
     _configureTiming(AS_Normal);
+    m_configuration.animateHovering = UGConfiguration::instance().pointingDevice() == PointingDevice::Mouse;
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(_tick()));
     setSizePolicy({QSizePolicy::Policy::Minimum, QSizePolicy::Policy::Fixed, QSizePolicy::PushButton});
 }
@@ -52,7 +55,7 @@ void UGButton::paintEvent(QPaintEvent* event)
     else
     {
         const QColor idleColor = palette().button().color();
-        const QColor hoverColor = idleColor.lighter(115);
+        const QColor hoverColor = UltraGui::transient(idleColor, palette().accent().color(), 96);
         fillColor = UltraGui::transient(idleColor, hoverColor, m_hoveringAnimation);
     }
 
@@ -85,11 +88,22 @@ void UGButton::paintEvent(QPaintEvent* event)
 
         const QIcon::Mode mode = isEnabled() ? QIcon::Normal : QIcon::Disabled;
         const QIcon::State state = m_ledState ? QIcon::On : QIcon::Off;
-        const QPixmap pixmap = currentIcon.pixmap(targetSize, mode, state);
-        const QSize drawSize = pixmap.deviceIndependentSize().toSize();
+        const qreal ratio = devicePixelRatioF();
+        if (m_iconPaletteKey != palette().cacheKey() || m_iconKey != currentIcon.cacheKey() || m_cachedIconSize != targetSize || m_iconMode != mode
+            || m_iconState != state || !qFuzzyCompare(m_iconRatio, ratio))
+        {
+            m_cachedIcon = currentIcon.pixmap(targetSize, mode, state);
+            m_iconKey = currentIcon.cacheKey();
+            m_iconPaletteKey = palette().cacheKey();
+            m_cachedIconSize = targetSize;
+            m_iconMode = mode;
+            m_iconState = state;
+            m_iconRatio = ratio;
+        }
+        const QSize drawSize = m_cachedIcon.deviceIndependentSize().toSize();
         QRect iconRect(QPoint(0, 0), drawSize);
         iconRect.moveCenter(rect().center());
-        painter.drawPixmap(iconRect.topLeft(), pixmap);
+        painter.drawPixmap(iconRect.topLeft(), m_cachedIcon);
     }
     else
     {
@@ -111,7 +125,7 @@ void UGButton::animate(bool enter)
 {
     m_animationFlag = enter;
 
-    if (m_configuration.animateHovering)
+    if (m_configuration.animateHovering && UGConfiguration::instance().pointingDevice() == PointingDevice::Mouse)
         m_timer.start();
     else
         m_hoveringAnimation = enter ? 255 : 0;
@@ -119,16 +133,28 @@ void UGButton::animate(bool enter)
 //=========================================================
 QFont UGButton::adjustedFont(const QString& text)
 {
+    if (m_fitSize == size() && m_fitText == text && m_fitSourceFont == font()) return m_fitFont;
+    m_fitSize = size();
+    m_fitText = text;
+    m_fitSourceFont = font();
+    constexpr int horizontalPadding = 8;
+    constexpr int verticalPadding = 4;
+    const int availableWidth = std::max(1, width() - 2 * horizontalPadding);
+    const int availableHeight = std::max(1, height() - 2 * verticalPadding);
+
     auto f = font();
     f.setPixelSize(1);
-    int textW = QFontMetrics(f).horizontalAdvance(text);
 
-    while (textW <= width() && f.pixelSize() <= height())
+    while (true)
     {
-        f.setPixelSize(f.pixelSize() + 1);
-        textW = QFontMetrics(f).horizontalAdvance(text);
+        QFont candidate = f;
+        candidate.setPixelSize(f.pixelSize() + 1);
+        const QFontMetrics metrics(candidate);
+        if (metrics.horizontalAdvance(text) > availableWidth || metrics.height() > availableHeight) break;
+        f = candidate;
     }
 
+    m_fitFont = f;
     return f;
 }
 //=========================================================
@@ -142,17 +168,20 @@ void UGButton::click() { emit onClickEntry(&m_entry); }
 //=========================================================
 void UGButton::_tick()
 {
-    if (m_animationFlag || m_blinking)
-        _sum(m_hoveringAnimation, m_animationToSum, 255);
-    else
-        _sum(m_hoveringAnimation, m_animationToSum, 255, true);
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
+    {
+        if (m_animationFlag || m_blinking)
+            _sum(m_hoveringAnimation, m_animationToSum, 255);
+        else
+            _sum(m_hoveringAnimation, m_animationToSum, 255, true);
 
-    if (m_blinking && m_hoveringAnimation == 255)
-        m_blinking = false;
-    else if (m_hoveringAnimation == 0 || m_hoveringAnimation == 255)
-        m_timer.stop();
-
-    repaint();
+        if (m_blinking && m_hoveringAnimation == 255)
+            m_blinking = false;
+        else if (m_hoveringAnimation == 0 || m_hoveringAnimation == 255)
+            m_timer.stop();
+    }
+    if (steps) update();
 }
 //=========================================================
 void UGButton::_configureTiming(AnimationSpeed speed)
@@ -225,13 +254,14 @@ void UGButton::setState(bool state) { forceState(state); }
 //=========================================================
 void UGButton::setLedState(bool state)
 {
+    if (m_ledState == state) return;
     m_ledState = state;
     update();
 }
 //=========================================================
 void UGButton::animateHovering(bool animate, AnimationSpeed speed)
 {
-    m_configuration.animateHovering = animate;
+    m_configuration.animateHovering = animate && UGConfiguration::instance().pointingDevice() == PointingDevice::Mouse;
     _configureTiming(speed);
 }
 //=========================================================

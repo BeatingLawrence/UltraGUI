@@ -19,46 +19,13 @@ void UGFrame::paintEvent(QPaintEvent* event)
     else
         c = palette().midlight().color();
 
-    const bool hasTitle = !m_title.isEmpty();
-    const QFontMetrics metrics(font());
-    const int titleHeight = hasTitle ? metrics.height() : 0;
-    const int topInset = hasTitle ? std::max(1, (titleHeight / 2) + 1) : 1;
-    // Align a 1 px pen to pixel centers so opposite border gaps render symmetrically.
-    const QRectF frameRect = QRectF(rect()).adjusted(0.5, topInset + 0.5, -0.5, -0.5);
+    if (m_titleSize != size() || m_titleFont != font()) _updateTitleGeometry();
+    const QRectF& frameRect = m_cachedFrameRect;
+    const QRect& textRect = m_cachedTitleRect;
+    const QString& text = m_elidedTitle;
+    const bool hasVisibleTitle = !text.isEmpty();
     constexpr int kRadius = 3;
-    constexpr int kSideMargin = 10;
     constexpr int kGapPadding = 6;
-
-    QString text;
-    QRect textRect;
-    bool hasVisibleTitle = false;
-
-    if (hasTitle)
-    {
-        const int maxTitleWidth = frameRect.width() - (kSideMargin * 2);
-        if (maxTitleWidth > 0)
-        {
-            text = metrics.elidedText(m_title, Qt::ElideRight, maxTitleWidth);
-            const int textWidth = metrics.horizontalAdvance(text);
-            if (textWidth > 0)
-            {
-                int titleX = frameRect.left() + kSideMargin;
-                if (m_titleAlignment & Qt::AlignRight)
-                    titleX = frameRect.right() - kSideMargin - textWidth;
-                else if (m_titleAlignment & Qt::AlignHCenter)
-                    titleX = frameRect.center().x() - (textWidth / 2);
-
-                const int minX = frameRect.left() + kSideMargin;
-                const int maxX = frameRect.right() - kSideMargin - textWidth;
-                titleX = std::clamp(titleX, minX, maxX);
-
-                const int titleY =
-                    static_cast<int>(std::max<qreal>(0.0, frameRect.top() - (titleHeight / 2.0)));
-                textRect = QRect(titleX, titleY, textWidth, titleHeight);
-                hasVisibleTitle = true;
-            }
-        }
-    }
 
     c.setAlpha(m_alpha);
     painter.setPen(QPen(c, 1));
@@ -106,32 +73,81 @@ void UGFrame::paintEvent(QPaintEvent* event)
     }
 }
 //===============================================
-void UGFrame::timerTick()
+void UGFrame::_updateTitleGeometry()
 {
-    m_alpha -= 20;
+    m_titleSize = size();
+    m_titleFont = font();
+    const bool hasTitle = !m_title.isEmpty();
+    const QFontMetrics metrics(font());
+    const int titleHeight = hasTitle ? metrics.height() : 0;
+    const int topInset = hasTitle ? std::max(1, (titleHeight / 2) + 1) : 1;
+    // Align a 1 px pen to pixel centers so opposite border gaps render symmetrically.
+    const QRectF frameRect = QRectF(rect()).adjusted(0.5, topInset + 0.5, -0.5, -0.5);
+    constexpr int kSideMargin = 10;
 
-    if (m_alpha <= 0)
+    QString text;
+    QRect textRect;
+
+    if (hasTitle)
     {
-        if (m_blinksRemaining > 0)
+        const int maxTitleWidth = frameRect.width() - (kSideMargin * 2);
+        if (maxTitleWidth > 0)
         {
-            m_blinksRemaining--;
-
-            if (m_blinksRemaining == 0)
+            text = metrics.elidedText(m_title, Qt::ElideRight, maxTitleWidth);
+            const int textWidth = metrics.horizontalAdvance(text);
+            if (textWidth > 0)
             {
-                m_alpha = 255;
-                stop();
-                return;
+                int titleX = frameRect.left() + kSideMargin;
+                if (m_titleAlignment & Qt::AlignRight)
+                    titleX = frameRect.right() - kSideMargin - textWidth;
+                else if (m_titleAlignment & Qt::AlignHCenter)
+                    titleX = frameRect.center().x() - (textWidth / 2);
+
+                const int minX = frameRect.left() + kSideMargin;
+                const int maxX = frameRect.right() - kSideMargin - textWidth;
+                titleX = std::clamp(titleX, minX, maxX);
+
+                const int titleY =
+                    static_cast<int>(std::max<qreal>(0.0, frameRect.top() - (titleHeight / 2.0)));
+                textRect = QRect(titleX, titleY, textWidth, titleHeight);
             }
         }
-        m_alpha = 255;
     }
 
-    repaint();
+    m_cachedFrameRect = frameRect;
+    m_cachedTitleRect = textRect;
+    m_elidedTitle = text;
+}
+//===============================================
+void UGFrame::timerTick()
+{
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
+    {
+        m_alpha -= 20;
+
+        if (m_alpha <= 0)
+        {
+            if (m_blinksRemaining > 0)
+            {
+                m_blinksRemaining--;
+
+                if (m_blinksRemaining == 0)
+                {
+                    m_alpha = 255;
+                    stop();
+                    return;
+                }
+            }
+            m_alpha = 255;
+        }
+    }
+    if (steps) update();
 }
 //===============================================
 UGFrame::UGFrame(QWidget* parent)
     : QFrame(parent),
-      m_timer(),
+      m_timer(this),
       m_alpha(255),
       m_blinksRemaining(0),
       m_title(),
@@ -152,8 +168,9 @@ void UGFrame::setTitle(const QString& title, Qt::Alignment align)
     else
         m_titleAlignment = Qt::AlignHCenter;
 
+    m_titleSize = QSize();
     m_title = title.trimmed();
-    repaint();
+    update();
 }
 //===============================================
 void UGFrame::setBorderColor(const QColor& color)
@@ -161,7 +178,7 @@ void UGFrame::setBorderColor(const QColor& color)
     QPalette borderPalette = palette();
     borderPalette.setColor(QPalette::Midlight, color);
     setPalette(borderPalette);
-    repaint();
+    update();
 }
 //===============================================
 void UGFrame::blink(bool repeat)
@@ -189,6 +206,6 @@ void UGFrame::stop()
     m_timer.stop();
     m_blinksRemaining = 0;
     m_alpha           = 255;
-    repaint();
+    update();
 }
 //===============================================

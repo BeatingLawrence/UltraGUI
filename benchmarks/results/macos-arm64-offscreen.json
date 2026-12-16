@@ -1,0 +1,296 @@
+{
+  "measured_at_utc": "2026-12-16T19:18:01.538070+00:00",
+  "build": "Release, AppleClang 21",
+  "method": "3 interleaved before/after runs; 200 timed paints after 10 warmups; QImage 640x240; 1200 ms animation probes; 12 loading widgets; timer counts exclude the heartbeat and stop timer",
+  "baseline": "Source state at the start of this optimization, including the preceding bug fixes",
+  "static_images_byte_identical": 24,
+  "static_images_different": [],
+  "summary": {
+    "before": {
+      "plotter_dense_static": {
+        "median_ms": 1.283666,
+        "p95_ms": 1.408834
+      },
+      "plotter_dense_dynamic": {
+        "median_ms": 1.284667,
+        "p95_ms": 1.421459
+      },
+      "scope_dense_static": {
+        "median_ms": 3.4515,
+        "p95_ms": 3.571334
+      },
+      "scope_dense_dynamic": {
+        "median_ms": 3.446333,
+        "p95_ms": 3.562459
+      },
+      "animations_visible": {
+        "elapsed_ms": 1201,
+        "heartbeat_max_ms": 12.303083,
+        "heartbeat_p95_ms": 11.342834,
+        "paint_events": 1240,
+        "timer_events": 620
+      },
+      "animations_hidden": {
+        "elapsed_ms": 1202,
+        "heartbeat_max_ms": 12.040459,
+        "heartbeat_p95_ms": 11.033459,
+        "paint_events": 0,
+        "timer_events": 620
+      }
+    },
+    "after": {
+      "plotter_dense_static": {
+        "median_ms": 0.383417,
+        "p95_ms": 0.393208
+      },
+      "plotter_dense_dynamic": {
+        "median_ms": 0.49725,
+        "p95_ms": 0.509708
+      },
+      "scope_dense_static": {
+        "median_ms": 0.452208,
+        "p95_ms": 0.461291
+      },
+      "scope_dense_dynamic": {
+        "median_ms": 0.678291,
+        "p95_ms": 0.689292
+      },
+      "animations_visible": {
+        "elapsed_ms": 1202,
+        "heartbeat_max_ms": 12.31225,
+        "heartbeat_p95_ms": 12.160042,
+        "paint_events": 510,
+        "timer_events": 424
+      },
+      "animations_hidden": {
+        "elapsed_ms": 1202,
+        "heartbeat_max_ms": 12.042625,
+        "heartbeat_p95_ms": 11.027709,
+        "paint_events": 0,
+        "timer_events": 0
+      }
+    }
+  },
+  "runs": {
+    "before": [
+      {
+        "animations_hidden": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.040459,
+          "heartbeat_p95_ms": 12.021292,
+          "paint_events": 0,
+          "timer_events": 624
+        },
+        "animations_visible": {
+          "elapsed_ms": 1201,
+          "heartbeat_max_ms": 12.144542,
+          "heartbeat_p95_ms": 11.342834,
+          "paint_events": 1248,
+          "timer_events": 624
+        },
+        "cpu_arch": "arm64",
+        "platform": "macOS 27.2.1",
+        "plotter_dense_dynamic": {
+          "median_ms": 1.276167,
+          "p95_ms": 1.420542
+        },
+        "plotter_dense_static": {
+          "median_ms": 1.27925,
+          "p95_ms": 1.405792
+        },
+        "qpa": "offscreen",
+        "qt": "6.10.2",
+        "scope_dense_dynamic": {
+          "median_ms": 3.446333,
+          "p95_ms": 3.562459
+        },
+        "scope_dense_static": {
+          "median_ms": 3.4515,
+          "p95_ms": 3.57075
+        }
+      },
+      {
+        "animations_hidden": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.057208,
+          "heartbeat_p95_ms": 11.028041,
+          "paint_events": 0,
+          "timer_events": 620
+        },
+        "animations_visible": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.303083,
+          "heartbeat_p95_ms": 11.283417,
+          "paint_events": 1240,
+          "timer_events": 620
+        },
+        "cpu_arch": "arm64",
+        "platform": "macOS 27.2.1",
+        "plotter_dense_dynamic": {
+          "median_ms": 1.287625,
+          "p95_ms": 1.421459
+        },
+        "plotter_dense_static": {
+          "median_ms": 1.283666,
+          "p95_ms": 1.409958
+        },
+        "qpa": "offscreen",
+        "qt": "6.10.2",
+        "scope_dense_dynamic": {
+          "median_ms": 3.450667,
+          "p95_ms": 3.560042
+        },
+        "scope_dense_static": {
+          "median_ms": 3.446041,
+          "p95_ms": 3.571334
+        }
+      },
+      {
+        "animations_hidden": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.034583,
+          "heartbeat_p95_ms": 11.033459,
+          "paint_events": 0,
+          "timer_events": 620
+        },
+        "animations_visible": {
+          "elapsed_ms": 1201,
+          "heartbeat_max_ms": 12.366875,
+          "heartbeat_p95_ms": 12.213125,
+          "paint_events": 1240,
+          "timer_events": 620
+        },
+        "cpu_arch": "arm64",
+        "platform": "macOS 27.2.1",
+        "plotter_dense_dynamic": {
+          "median_ms": 1.284667,
+          "p95_ms": 1.422708
+        },
+        "plotter_dense_static": {
+          "median_ms": 1.303375,
+          "p95_ms": 1.408834
+        },
+        "qpa": "offscreen",
+        "qt": "6.10.2",
+        "scope_dense_dynamic": {
+          "median_ms": 3.444125,
+          "p95_ms": 3.563167
+        },
+        "scope_dense_static": {
+          "median_ms": 3.462542,
+          "p95_ms": 3.581834
+        }
+      }
+    ],
+    "after": [
+      {
+        "animations_hidden": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.042625,
+          "heartbeat_p95_ms": 11.026458,
+          "paint_events": 0,
+          "timer_events": 0
+        },
+        "animations_visible": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.308834,
+          "heartbeat_p95_ms": 12.06525,
+          "paint_events": 510,
+          "timer_events": 424
+        },
+        "cpu_arch": "arm64",
+        "platform": "macOS 27.2.1",
+        "plotter_dense_dynamic": {
+          "median_ms": 0.49725,
+          "p95_ms": 0.50875
+        },
+        "plotter_dense_static": {
+          "median_ms": 0.383417,
+          "p95_ms": 0.392
+        },
+        "qpa": "offscreen",
+        "qt": "6.10.2",
+        "scope_dense_dynamic": {
+          "median_ms": 0.678167,
+          "p95_ms": 0.687917
+        },
+        "scope_dense_static": {
+          "median_ms": 0.45225,
+          "p95_ms": 0.46075
+        }
+      },
+      {
+        "animations_hidden": {
+          "elapsed_ms": 1201,
+          "heartbeat_max_ms": 12.075792,
+          "heartbeat_p95_ms": 11.02925,
+          "paint_events": 0,
+          "timer_events": 0
+        },
+        "animations_visible": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.31225,
+          "heartbeat_p95_ms": 12.19075,
+          "paint_events": 510,
+          "timer_events": 424
+        },
+        "cpu_arch": "arm64",
+        "platform": "macOS 27.2.1",
+        "plotter_dense_dynamic": {
+          "median_ms": 0.497333,
+          "p95_ms": 0.513666
+        },
+        "plotter_dense_static": {
+          "median_ms": 0.382625,
+          "p95_ms": 0.393208
+        },
+        "qpa": "offscreen",
+        "qt": "6.10.2",
+        "scope_dense_dynamic": {
+          "median_ms": 0.678291,
+          "p95_ms": 0.689292
+        },
+        "scope_dense_static": {
+          "median_ms": 0.452208,
+          "p95_ms": 0.461291
+        }
+      },
+      {
+        "animations_hidden": {
+          "elapsed_ms": 1202,
+          "heartbeat_max_ms": 12.042334,
+          "heartbeat_p95_ms": 11.027709,
+          "paint_events": 0,
+          "timer_events": 0
+        },
+        "animations_visible": {
+          "elapsed_ms": 1201,
+          "heartbeat_max_ms": 12.430333,
+          "heartbeat_p95_ms": 12.160042,
+          "paint_events": 507,
+          "timer_events": 424
+        },
+        "cpu_arch": "arm64",
+        "platform": "macOS 27.2.1",
+        "plotter_dense_dynamic": {
+          "median_ms": 0.496375,
+          "p95_ms": 0.509708
+        },
+        "plotter_dense_static": {
+          "median_ms": 0.383958,
+          "p95_ms": 0.396042
+        },
+        "qpa": "offscreen",
+        "qt": "6.10.2",
+        "scope_dense_dynamic": {
+          "median_ms": 0.678958,
+          "p95_ms": 0.690416
+        },
+        "scope_dense_static": {
+          "median_ms": 0.452083,
+          "p95_ms": 0.462083
+        }
+      }
+    ]
+  }
+}

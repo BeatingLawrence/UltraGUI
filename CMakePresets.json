@@ -1,0 +1,63 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 21,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "ultragui-debug",
+      "displayName": "UltraGUI Debug",
+      "description": "Configure a Debug build of the UltraGUI library.",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "ultragui-release",
+      "displayName": "UltraGUI Release",
+      "description": "Configure a Release build of the UltraGUI library.",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "testapp-debug",
+      "displayName": "TestAPP Debug",
+      "description": "Configure a Debug build of the demo application and its UltraGUI dependency.",
+      "inherits": "ultragui-debug"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "ultragui-debug",
+      "displayName": "UltraGUI Debug",
+      "configurePreset": "ultragui-debug",
+      "configuration": "Debug",
+      "targets": ["UltraGUI"]
+    },
+    {
+      "name": "ultragui-release",
+      "displayName": "UltraGUI Release",
+      "configurePreset": "ultragui-release",
+      "configuration": "Release",
+      "targets": ["UltraGUI"]
+    },
+    {
+      "name": "testapp-debug",
+      "displayName": "TestAPP Debug",
+      "configurePreset": "testapp-debug",
+      "configuration": "Debug",
+      "targets": ["TestAPP"]
+    }
+  ]
+}

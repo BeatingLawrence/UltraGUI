@@ -7,7 +7,7 @@
 // - ButtonText (Normal/Disabled): entry text and grayed color.
 
 #include <QPainterPath>
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QVector>
 #include <QWidget>
 
@@ -84,6 +84,7 @@ namespace gui
         uint32_t m_selector;
 
         uint32_t m_animation;
+        uint32_t m_animationElapsed;
 
         bool m_hideGrayed;
 
@@ -104,7 +105,7 @@ namespace gui
         QPainterPath m_leftArrow;
         QPainterPath m_rightArrow;
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         void _computeGeometry();
 

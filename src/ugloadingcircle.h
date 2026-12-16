@@ -5,7 +5,7 @@
 // - WindowText: rotating stroke/arc color.
 
 #include <QPixmap>
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QWidget>
 
 #include "ultragui_global.h"
@@ -17,7 +17,7 @@ namespace gui
         Q_OBJECT
 
        private:
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         bool m_loading;
         uint8_t m_progress;
@@ -27,12 +27,17 @@ namespace gui
         uint8_t m_toSum;
 
         bool m_ccw;
+        QRectF m_arcRect;
+        int m_penWidth = 1;
+        int m_spanDegrees = 269;
+        void _updateGeometry();
 
        private slots:
         void _tick();
 
        protected:
         virtual void paintEvent(QPaintEvent* event) override;
+        void resizeEvent(QResizeEvent* event) override;
 
        public:
         explicit UGLoadingCircle(QWidget* parent = nullptr);

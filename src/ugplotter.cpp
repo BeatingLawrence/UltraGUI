@@ -1,4 +1,4 @@
-﻿#include "ugplotter.h"
+#include "ugplotter.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "ultragui.h"
+#include "private/peakpath.h"
 
 #define LEFT_MARGIN 30
 #define RIGHT_MARGIN 10
@@ -19,12 +20,40 @@ using namespace gui;
 void UGPlotter::paintEvent(QPaintEvent* event)
 {
     (void)event;
-    QPainter painter;
+    QPainter painter(this);
+    if (m_externalPaint)
+    {
+        painter.save();
+        _drawBackground(painter);
+        painter.restore();
+        painter.save();
+        _drawTimeAxis(painter);
+        painter.restore();
+    }
+    else
+    {
+        m_background.paint(painter, *this, [this](QPainter& layer) { _drawBackground(layer); });
+        m_timeAxis.paint(painter, *this, [this](QPainter& layer) { _drawTimeAxis(layer); },
+                         QRect(0, std::max(0, height() / 2 - 3), width(), 20));
+    }
+    const qreal ratio = std::max(devicePixelRatioF(), std::abs(painter.deviceTransform().m11()));
+    if (m_traceDirty || m_traceSize != size() || !qFuzzyCompare(m_traceRatio, ratio) || m_externalPaint)
+    {
+        _buildTrace(ratio);
+        m_traceSize = size();
+        m_traceRatio = ratio;
+        m_traceDirty = m_externalPaint;
+    }
+    painter.translate(LEFT_MARGIN, height() / 2);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(QPen(palette().accent(), 1));
+    painter.drawPath(m_trace);
+}
 
-    // prepare
-    painter.begin(this);
-    int w = painter.device()->width();
-    int h = painter.device()->height();
+void UGPlotter::_drawBackground(QPainter& painter)
+{
+    int w = width();
+    int h = height();
     painter.fillRect(QRect(0, 0, w, h), (m_selected && !m_externalPaint) ? palette().base().color().lighter()
                                                                          : palette().base());
     QPoint top(LEFT_MARGIN, TOP_MARGIN);
@@ -34,9 +63,6 @@ void UGPlotter::paintEvent(QPaintEvent* event)
 
     float span       = w - RIGHT_MARGIN - LEFT_MARGIN;         // pixel count for the x axis
     float range      = ((float)h / 2.0f) - (float)TOP_MARGIN;  // pixel count for half of y axis
-    float xSamplePix = (m_sample / m_horizontalRange) * span;  // number of pixels for one sample
-    float xNotchPix  = (m_notch / m_horizontalRange) * span;   // number of pixels for one notch
-    float yStep      = range / m_verticalScale;                // number of pixels for value unit
 
     // draw
     painter.drawLine(top, bottom - QPoint(0, 1));
@@ -66,30 +92,8 @@ void UGPlotter::paintEvent(QPaintEvent* event)
     painter.drawLine(QPointF(2.0f, -(range / 4.0f) * 3.0f), QPointF(span, -(range / 4.0f) * 3.0f));
     painter.restore();
 
-    // time scale notches
-    {
-        uint32_t biased       = m_sampleCount - m_cursor;
-        float samplesPerNotch = m_notch / m_sample;
-        float translated      = fmod((float)biased, samplesPerNotch);
-        float n               = span - (translated * xSamplePix);
-        float f               = ((float)biased - translated) * m_sample;
-
-        painter.setPen(QPen(palette().text(), 1));
-
-        while (true)
-        {
-            painter.drawLine(QPointF(n, -2), QPointF(n, 2));
-
-            if (f > -0.001f) _drawFloat(painter, f, {n, 10.0f});
-
-            f -= m_notch;
-            n -= xNotchPix;
-
-            if (n <= 0.0f) break;
-        }
-    }
-
     // text
+    painter.setPen(QPen(palette().text(), 1));
     auto f = painter.font();
     f.setPixelSize(14);
     f.setBold(true);
@@ -110,50 +114,56 @@ void UGPlotter::paintEvent(QPaintEvent* event)
     _drawFloat(painter, -(m_verticalScale / 4.0f) * 3.0f, {-4.0f, (range / 4.0f) * 3.0f}, true);
     _drawFloat(painter, (m_verticalScale / 4.0f) * 3.0f, {-4.0f, -(range / 4.0f) * 3.0f}, true);
 
-    // data
-    if (m_data.size() < 2)
-    {
-        painter.end();
-        return;
-    }
+}
 
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(QPen(palette().accent(), 1));
-    QPointF p;
-    QPainterPath dataPath;
-
-    if (m_plotFromLeft)
+void UGPlotter::_drawTimeAxis(QPainter& painter)
+{
+    const float span = width() - RIGHT_MARGIN - LEFT_MARGIN;
+    const float xSamplePix = (m_sample / m_horizontalRange) * span;
+    const float xNotchPix = (m_notch / m_horizontalRange) * span;
+    painter.translate(LEFT_MARGIN, height() / 2);
+    // time scale notches
     {
-        for (uint32_t i = m_cursor; i < (uint32_t)m_data.size(); i++)
+        uint32_t biased       = m_sampleCount - m_cursor;
+        float samplesPerNotch = m_notch / m_sample;
+        float translated      = fmod((float)biased, samplesPerNotch);
+        float n               = span - (translated * xSamplePix);
+        float f               = ((float)biased - translated) * m_sample;
+
+        painter.setPen(QPen(palette().text(), 1));
+
+        while (std::isfinite(n) && xNotchPix > 0)
         {
-            if (i == m_cursor)
-                dataPath.moveTo(0, yStep * m_data.at(i) * -1.0f);
-            else
-                p += QPointF(xSamplePix, 0);
+            painter.drawLine(QPointF(n, -2), QPointF(n, 2));
 
-            p.setY(yStep * m_data.at(i) * -1.0f);
-            dataPath.lineTo(p);
+            if (f > -0.001f) _drawFloat(painter, f, {n, 10.0f}, n + 50 > span + RIGHT_MARGIN);
 
-            if (p.x() > span) break;
-        }
-    }
-    else
-    {
-        p = QPointF(span, yStep * m_data.at(m_cursor) * -1.0f);
-        dataPath.moveTo(p);
+            f -= m_notch;
+            n -= xNotchPix;
 
-        for (uint32_t i = m_cursor + 1; i < (uint32_t)m_data.size(); i++)
-        {
-            p -= QPointF(xSamplePix, 0);
-            p.setY(yStep * m_data.at(i) * -1.0f);
-            dataPath.lineTo(p);
-
-            if (p.x() <= 1) break;
+            if (n <= 0.0f) break;
         }
     }
 
-    painter.drawPath(dataPath);
-    painter.end();
+}
+
+void UGPlotter::_buildTrace(qreal ratio)
+{
+    detail::PeakPath path(m_trace, ratio, !m_externalPaint);
+    if (m_data.size() < 2 || m_cursor >= m_data.size()) return;
+    const float span = width() - RIGHT_MARGIN - LEFT_MARGIN;
+    const float xSamplePix = (m_sample / m_horizontalRange) * span;
+    const float range = height() / 2.0f - TOP_MARGIN;
+    const float yStep = range / m_verticalScale;
+    if (!(xSamplePix > 0) || !std::isfinite(yStep)) return;
+    QPointF p(m_plotFromLeft ? 0 : span, 0);
+    for (qsizetype i = m_cursor; i < m_data.size(); ++i)
+    {
+        p.setY(-yStep * m_data.at(i));
+        path.add(p);
+        if (m_plotFromLeft ? p.x() > span : p.x() <= 1) break;
+        p.rx() += m_plotFromLeft ? xSamplePix : -xSamplePix;
+    }
 }
 //===============================================
 void UGPlotter::_drawFloat(QPainter& painter, float number, const QPointF& pos, bool alignRight)
@@ -187,46 +197,64 @@ void UGPlotter::_drawFloat(QPainter& painter, float number, const QPointF& pos, 
 void UGPlotter::zoomIn_X()
 {
     if ((m_horizontalRange - m_horizontalZoomStep) > 0) m_horizontalRange -= m_horizontalZoomStep;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::zoomOut_X()
 {
     m_horizontalRange += m_horizontalZoomStep;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::zoomIn_Y()
 {
     if ((m_verticalScale - m_verticalScaleZoomStep) > 0) m_verticalScale -= m_verticalScaleZoomStep;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::zoomOut_Y()
 {
     m_verticalScale += m_verticalScaleZoomStep;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::scroll_L()
 {
     if ((m_cursor + m_cursorStep) < (uint32_t)m_data.size()) m_cursor += m_cursorStep;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::scroll_R()
 {
-    if ((m_cursor - m_cursorStep) > 0)
+    if (m_cursor > m_cursorStep)
         m_cursor -= m_cursorStep;
     else
         m_cursor = 0;
 
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::resetCursor()
 {
     m_cursor = 0;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
     update();
 }
 //===============================================
@@ -254,6 +282,9 @@ void UGPlotter::setVerticalScale(float max, float step)
 {
     m_verticalScaleZoomStep = step;
     m_verticalScale         = max;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
@@ -262,12 +293,18 @@ void UGPlotter::setHorizontalScale(float range, float sampleDuration, float step
     m_horizontalRange    = range;
     m_sample             = sampleDuration;
     m_horizontalZoomStep = step;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::setNotchDuration(float duration)
 {
     m_notch = duration;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
@@ -278,6 +315,8 @@ void UGPlotter::clear()
     m_data.clear();
     m_sampleCount = 0;
     m_cursor      = 0;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
     update();
 }
 //===============================================
@@ -290,12 +329,18 @@ void UGPlotter::add(float value)
 
     if (m_data.size() == BUFFER_SIZE) m_data.pop_back();
 
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
     update();
 }
 //===============================================
 void UGPlotter::setName(const QString& name)
 {
+    if (m_name == name) return;
     m_name = name;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
@@ -303,7 +348,11 @@ QString UGPlotter::name() { return m_name; }
 //===============================================
 void UGPlotter::setSelected(bool selected)
 {
+    if (m_selected == selected) return;
     m_selected = selected;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
+    m_background.invalidate();
     update();
 }
 //===============================================
@@ -325,6 +374,8 @@ void UGPlotter::setPaused(bool paused)
 {
     m_paused = paused;
     if (!paused) m_cursor = 0;
+    m_traceDirty = true;
+    m_timeAxis.invalidate();
     update();
 }
 //===============================================

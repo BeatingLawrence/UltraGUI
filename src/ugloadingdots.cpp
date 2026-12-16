@@ -39,28 +39,18 @@ void UGLoadingDots::_updateGeometry()
 //=========================================================
 void UGLoadingDots::_tick()
 {
-    for (int i = 0; i < m_points.size(); i++)
-    {
+    const qint64 steps = m_timer.takeSteps();
+    if (!steps || m_points.isEmpty()) return;
+    qsizetype current = -1;
+    for (qsizetype i = 0; i < m_points.size(); ++i)
         if (m_points[i].second)
         {
+            current = i;
             m_points[i].second = false;
-
-            if (i == (m_points.size() - 1))  // last element
-            {
-                m_points[0].second = true;
-            }
-            else
-            {
-                m_points[i + 1].second = true;
-            }
-
-            repaint();
-            return;
+            break;
         }
-    }
-
-    m_points[0].second = true;
-    repaint();
+    m_points[(current + steps) % m_points.size()].second = true;
+    update();
 }
 //=========================================================
 void UGLoadingDots::paintEvent(QPaintEvent* event)
@@ -92,6 +82,7 @@ void UGLoadingDots::paintEvent(QPaintEvent* event)
 //=========================================================
 UGLoadingDots::UGLoadingDots(QWidget* parent)
     : QWidget(parent),
+      m_timer(this),
       m_dot(0.0f, 0.0f, 2.0f, 2.0f),
       m_loading(false)
 {
@@ -102,7 +93,9 @@ UGLoadingDots::UGLoadingDots(QWidget* parent)
 //=========================================================
 void UGLoadingDots::setLoading(bool state)
 {
+    if (m_loading == state) return;
     m_loading = state;
+    update();
 
     if (state)
     {

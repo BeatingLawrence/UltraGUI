@@ -7,6 +7,8 @@
 // - Accent: signal trace.
 	
 #include <QWidget>
+#include <QPainterPath>
+#include "private/paintcache.h"
 #include <QVector>
 #include <cstdint>
 
@@ -50,6 +52,14 @@ namespace gui
         QString m_name;
 
         bool m_selected, m_externalPaint;
+
+        detail::PaintCache m_background;
+        QPainterPath m_trace;
+        QSize m_traceSize;
+        qreal m_traceRatio = 0;
+        bool m_traceDirty = true;
+        void _drawBackground(QPainter& painter);
+        void _buildTrace(qreal ratio);
 
         void _computeBufSize();
 

@@ -14,7 +14,7 @@ UGLoadingSquares::UGLoadingSquares(QWidget* parent)
     : QWidget(parent),
       m_loading(false),
       m_animation(0),
-      m_timer(),
+      m_timer(this),
       m_speed(AnimationSpeed::AS_Normal),
       m_tinyRectSize(),
       m_bottomLeftCorner(0),
@@ -42,6 +42,7 @@ void UGLoadingSquares::_updateGeometry()
 //============================================================
 void UGLoadingSquares::setLoading(bool state)
 {
+    if (m_loading == state) return;
     if (!m_loading && state)
     {
         _updateGeometry();
@@ -69,6 +70,7 @@ void UGLoadingSquares::setLoading(bool state)
         m_timer.stop();
 
     m_loading = state;
+    update();
 }
 //============================================================
 void UGLoadingSquares::resizeEvent(QResizeEvent* event)
@@ -87,17 +89,21 @@ void UGLoadingSquares::_increment(unsigned int& toIncrement, unsigned int end)
 //============================================================
 void UGLoadingSquares::_onTimerTick()
 {
-    if (m_animation <= m_bottomLeftCorner)
-        _increment(m_animation, m_bottomLeftCorner);
-    else if (m_animation > m_bottomLeftCorner && m_animation <= m_bottomRightCorner)
-        _increment(m_animation, m_bottomRightCorner);
-    else if (m_animation > m_bottomRightCorner && m_animation <= m_topRightCorner)
-        _increment(m_animation, m_topRightCorner);
-    else if (m_animation > m_topRightCorner && m_animation <= m_topLeftCorner)
-        _increment(m_animation, m_topLeftCorner);
-    if (m_animation >= m_topLeftCorner) m_animation = 0;
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
+    {
+        if (m_animation <= m_bottomLeftCorner)
+            _increment(m_animation, m_bottomLeftCorner);
+        else if (m_animation > m_bottomLeftCorner && m_animation <= m_bottomRightCorner)
+            _increment(m_animation, m_bottomRightCorner);
+        else if (m_animation > m_bottomRightCorner && m_animation <= m_topRightCorner)
+            _increment(m_animation, m_topRightCorner);
+        else if (m_animation > m_topRightCorner && m_animation <= m_topLeftCorner)
+            _increment(m_animation, m_topLeftCorner);
+        if (m_animation >= m_topLeftCorner) m_animation = 0;
 
-    repaint();
+    }
+    if (steps) update();
 }
 //============================================================
 void UGLoadingSquares::paintEvent(QPaintEvent* event)

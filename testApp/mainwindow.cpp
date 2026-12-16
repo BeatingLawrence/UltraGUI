@@ -1,372 +1,339 @@
 #include "mainwindow.h"
-
-#include <ultragui.h>
-
-#include <QColorDialog>
-#include <QApplication>
-#include <QRandomGenerator>
-
+#include "demoui.h"
+#include "demohelpers.h"
 #include "ui_mainwindow.h"
 
-using namespace gui;
+#include "ultragui.h"
+#include "ugbutton.h"
+#include "ugtoggle.h"
+#include "uglogger.h"
+#include "ugled.h"
+#include "ugpicker.h"
+#include "ugslider.h"
+#include "ugsegdisplay.h"
+#include "ugplotter.h"
+#include "ugoscilloscope.h"
+#include "ugloadingbar.h"
+#include "ugloadingcircle.h"
+#include "ugloadingdots.h"
+#include "ugloadingsquares.h"
+#include <QApplication>
+#include <QColorDialog>
+#include <QDoubleSpinBox>
+#include <QEvent>
+#include <QFileDialog>
+#include <QImage>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPainterPath>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QStyle>
+#include <QtMath>
+#include <algorithm>
+#include <cmath>
 
-/*  Used QPalette roles:
- *
- *  -Button
- *  -ButtonText
- *  -WindowText
- *  -Base: used for background of elements (except buttons)
- *  -Text: used for text when base is used
- *  -AlternateBase: as alternative to Base in certain cases (the knob and background of a toggle)
- *  -Accent: used as accent color for all the components
- */
-
-//=========================================================
-void MainWindow::setDarkTheme(bool dt)
-{
-    QPalette temp = palette();
-    const QColor accentColor = temp.accent().color();
-
-    if (dt)
-    {
-        // UltraGUI:
-        temp.setColor(QPalette::Button, QColor(0x1e1e1e));
-        temp.setColor(QPalette::ButtonText, QColor(0xffffff));
-        temp.setColor(QPalette::Disabled, QPalette::ButtonText, "gray");
-        temp.setColor(QPalette::WindowText, QColor(0xffffff));
-        temp.setColor(QPalette::Base, QColor(0x3e3e3e));
-        temp.setColor(QPalette::Text, QColor(0xffffff));
-        temp.setColor(QPalette::AlternateBase, QColor(0x5e5e5e));
-
-        // Other:
-        temp.setColor(QPalette::Window, QColor(0x212121));
-    }
-    else
-    {
-        // UltraGUI:
-        temp.setColor(QPalette::Button, QColor(0xb3b3b3));
-        temp.setColor(QPalette::ButtonText, QColor(0x000000u));
-        temp.setColor(QPalette::Disabled, QPalette::ButtonText, "gray");
-        temp.setColor(QPalette::WindowText, QColor(0x000000u));
-        temp.setColor(QPalette::Base, QColor(0xa3a3a3));
-        temp.setColor(QPalette::Text, QColor(0x000000u));
-        temp.setColor(QPalette::AlternateBase, QColor(0x424242));  // darker than base
-
-        // Other:
-        temp.setColor(QPalette::Window, QColor(0xd1d1d1));
-    }
-
-    temp.setColor(QPalette::Accent, accentColor);
-    QApplication::setPalette(temp);
-    setPalette(temp);
-    refreshAccentColorButton();
-}
-//=========================================================
-void MainWindow::pickAccentColor()
-{
-    const QColor color = QColorDialog::getColor(palette().accent().color(), this, "Select Accent Color");
-    if (!color.isValid()) return;
-    applyAccentColor(color);
-}
-//=========================================================
-void MainWindow::applyAccentColor(const QColor& color)
-{
-    if (!color.isValid()) return;
-
-    QPalette temp = palette();
-    temp.setColor(QPalette::Accent, color);
-    QApplication::setPalette(temp);
-    setPalette(temp);
-    refreshAccentColorButton();
-}
-//=========================================================
-void MainWindow::refreshAccentColorButton()
-{
-    const QColor accent = palette().accent().color();
-    const QColor border = palette().buttonText().color();
-
-    ui->accentColorButton->setStyleSheet(
-        QString("QPushButton { background-color: %1; border: 1px solid %2; border-radius: 4px; }")
-            .arg(accent.name(QColor::HexRgb))
-            .arg(border.name(QColor::HexRgb)));
-}
-//=========================================================
-void MainWindow::_sliderChange(float value)
-{
-    ui->sliderLabel->setText(QString::number(value, 'f', 2));
-    ui->segdisplay->setValue(value);
-}
-//=========================================================
-void MainWindow::testButtonClicked() { ui->buttonLogger->push("Test Button Clicked"); }
-void MainWindow::testButtonEnabled() { ui->buttonLogger->push("Test Button Enabled"); }
-void MainWindow::testButtonDisabled() { ui->buttonLogger->push("Test Button Disabled"); }
-void MainWindow::testToggleEnabled() { ui->buttonLogger->push("Test Toggle Enabled"); }
-void MainWindow::testToggleDisabled() { ui->buttonLogger->push("Test Toggle Disabled"); }
-//=========================================================
-void MainWindow::testToggleForceDisableClicked()
-{
-    ui->testToggle->setState(false);
-    if (!ui->buttonTestAutomodeCB->isChecked()) ui->testPB->setState(false);
-}
-//=========================================================
-void MainWindow::testToggleForceEnableClicked()
-{
-    ui->testToggle->setState(true);
-    if (!ui->buttonTestAutomodeCB->isChecked()) ui->testPB->setState(true);
-}
-//=========================================================
-void MainWindow::buttonTestToggleCBChange(int x)
-{
-    ui->testPB->setToggleMode(x != 0);
-
-    if (!x && !ui->buttonTestAutomodeCB->isChecked()) ui->buttonTestToggleCB->setCheckState(Qt::Checked);
-}
-//=========================================================
-void MainWindow::buttonTestTouchCBChange(int x) { ui->testPB->useHovering(x != 0); }
-//=========================================================
-void MainWindow::buttonTestAutomodeCBChange(int x)
-{
-    ui->testPB->setAutoMode(x != 0);
-    if (!x)
-    {
-        ui->buttonTestToggleCB->setCheckState(Qt::Checked);
-    }
-}
-//=========================================================
-void MainWindow::buttonArrayClick(const gui::UltraEntry* e)
-{
-    ui->buttonLogger->push(QString("Button array click %1").arg(e->id));
-}
-//=========================================================
-void MainWindow::buttonArrayChange(const gui::UltraEntry* e)
-{
-    ui->buttonLogger->push(QString("Button array change %1").arg(e->id));
-}
-//=========================================================
-void MainWindow::timerTick()
-{
-    static int i = 15;
-    ui->picker->addEntry({QString("Entry%1").arg(i + 1), i});
-    i++;
-}
-//=========================================================
-void MainWindow::timerTick2()
-{
-    static int angle = 0;
-
-    auto x = qSin(qDegreesToRadians((float)angle));
-    ui->plotter->add(x);
-
-    if (!m_oscFrame.isEmpty())
-    {
-        const uint32_t maxIndex = static_cast<uint32_t>(m_oscFrame.size() - 1);
-        if (m_oscDirection > 0)
-        {
-            if (m_oscZeroIndex >= maxIndex)
-                m_oscDirection = -1;
-            else
-                m_oscZeroIndex++;
-        }
-        else
-        {
-            if (m_oscZeroIndex == 0)
-                m_oscDirection = 1;
-            else
-                m_oscZeroIndex--;
-        }
-
-        ui->oscilloscope->setZeroIndex(m_oscZeroIndex);
-    }
-
-    m_loadingBarProgress += 5;
-    if (m_loadingBarProgress > 1000)
-    {
-        m_loadingBarProgress = 0;
-        ui->loadingBar->setProgressBarToZero();
-    }
-    else
-    {
-        ui->loadingBar->setProgressBar(m_loadingBarProgress);
-        if (m_loadingBarProgress == 1000) ui->loadingFrame->blink(static_cast<uint8_t>(10));
-    }
-    const uint8_t circleProgress = static_cast<uint8_t>(m_loadingBarProgress / 10);
-    ui->loadingCircle->setProgress(circleProgress);
-    ui->loadingCircle2->setProgress(circleProgress);
-    ui->loadingCircle3->setProgress(circleProgress);
-    ui->loadingCircle4->setProgress(circleProgress);
-
-    angle += 10;
-    if (angle >= 360) angle = 0;
-}
-//=========================================================
 MainWindow::MainWindow(QWidget* parent)
-    : QMainWindow(parent),
-      ui(new Ui::MainWindow),
-      m_loadingBarProgress(0),
-      m_oscFrame(),
-      m_oscZeroIndex(0),
-      m_oscDirection(1)
+    : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()), d(std::make_unique<DemoUi>()),
+      m_pickerTimer(this), m_demoTimer(this)
 {
+    QApplication::setStyle("Fusion");
     ui->setupUi(this);
+    buildHeader();
+    ui->stackedWidget->addWidget(buildButtonsPage());
+    ui->stackedWidget->addWidget(buildSelectionPage());
+    ui->stackedWidget->addWidget(buildValuesPage());
+    ui->stackedWidget->addWidget(buildSignalsPage());
+    ui->stackedWidget->addWidget(buildLoadingPage());
+    ui->stackedWidget->setCurrentIndex(Buttons);
     setDarkTheme(false);
-    ui->frame->setTitle("UGFrame", Qt::AlignRight);
-    ui->testPB->setBorderRadius(5);
-    ui->testPB->drawBorder();
-    ui->stackedWidget->setCurrentWidget(ui->page_1);
-    ui->darkThemeToggle->setToggleMode(true);
-    QWidget::setWindowTitle(gui::UltraGui::version().text.c_str());
-    //
-    connect(ui->darkThemeToggle, SIGNAL(onChange(bool)), this, SLOT(setDarkTheme(bool)));
-    connect(ui->accentColorButton, SIGNAL(clicked()), this, SLOT(pickAccentColor()));
-    connect(ui->selector, SIGNAL(onClickForStacked(QWidget*)), ui->stackedWidget,
-            SLOT(setCurrentWidget(QWidget*)));
-    //
-    UltraEntry entry = {"Page 1"};
-    entry.data       = ui->page_1;
-    ui->selector->addEntry(entry, true);
-
-    entry      = {"Page 2"};
-    entry.data = ui->page_2;
-    ui->selector->addEntry(entry);
-
-    entry      = {"Page 3"};
-    entry.data = ui->page_3;
-    ui->selector->addEntry(entry);
-
-    entry      = {"Page 4"};
-    entry.data = ui->page_4;
-    ui->selector->addEntry(entry);
-    entry      = {"Page 5"};
-    entry.data = ui->page_5;
-    ui->selector->addEntry(entry);
-
-    //
-    ui->testToggle->setToggleMode(true);
-    ui->testToggle->setOnText("ON");
-    ui->testToggle->setOffText("OFF");
-    //
-    ui->segdisplay->setUnit("Volt");
-    //
-    ui->verticalButtonArray->setArrayDir(gui::AD_Vertical);
-    ui->verticalButtonArray->addButton({"Button 1", 2});
-    ui->verticalButtonArray->addButton({"Button 2", 3});
-    ui->verticalButtonArray->addButton({"Button 3", 4});
-    //
-    ui->horizontalButtonArray->setArrayDir(gui::AD_Horizontal);
-    ui->horizontalButtonArray->addButton({"Button 1", 5});
-    ui->horizontalButtonArray->addButton({"Button 2", 6});
-    ui->horizontalButtonArray->addButton({"Button 3", 7});
-
-    ui->verticalButtonArray_2->setArrayDir(gui::AD_Vertical);
-    ui->verticalButtonArray_2->addButton({"Button 1"});
-    ui->verticalButtonArray_2->addButton({"Button 2"});
-    ui->verticalButtonArray_2->addButton({"Button 3"});
-    //
-    connect(ui->testPB, SIGNAL(onClick()), this, SLOT(testButtonClicked()));
-    connect(ui->testPB, SIGNAL(onEnable()), this, SLOT(testButtonEnabled()));
-    connect(ui->testPB, SIGNAL(onDisable()), this, SLOT(testButtonDisabled()));
-    connect(ui->testPB, SIGNAL(onChange(bool)), ui->statusLed, SLOT(activate(bool)));
-    //
-    connect(ui->testToggle, SIGNAL(onEnable()), this, SLOT(testToggleEnabled()));
-    connect(ui->testToggle, SIGNAL(onDisable()), this, SLOT(testToggleDisabled()));
-    connect(ui->testToggleEnable, SIGNAL(clicked()), this, SLOT(testToggleForceEnableClicked()));
-    connect(ui->testToggleDisable, SIGNAL(clicked()), this, SLOT(testToggleForceDisableClicked()));
-    //
-    connect(ui->buttonTestToggleCB, SIGNAL(stateChanged(int)), this, SLOT(buttonTestToggleCBChange(int)));
-    connect(ui->buttonTestTouchCB, SIGNAL(stateChanged(int)), this, SLOT(buttonTestTouchCBChange(int)));
-    connect(ui->buttonTestAutomodeCB, SIGNAL(stateChanged(int)), this, SLOT(buttonTestAutomodeCBChange(int)));
-    //
-    connect(ui->slider, SIGNAL(onChange(float)), this, SLOT(_sliderChange(float)));
-    //
-    connect(ui->horizontalButtonArray, SIGNAL(onClick(const gui::UltraEntry*)), this,
-            SLOT(buttonArrayClick(const gui::UltraEntry*)));
-
-    connect(ui->verticalButtonArray, SIGNAL(onClick(const gui::UltraEntry*)), this,
-            SLOT(buttonArrayClick(const gui::UltraEntry*)));
-
-    connect(ui->verticalButtonArray, SIGNAL(onChange(const gui::UltraEntry*)), this,
-            SLOT(buttonArrayChange(const gui::UltraEntry*)));
-    //
-    ui->loadingBar->setRoundedBar();
-    ui->loadingBar->setProgressBarToZero();
-    ui->statusLed->activate(false);
-
-    ui->loadingCircle->setProgress(0);
-    ui->loadingCircle->setSpeed(240);
-    ui->loadingCircle->setLoading(true);
-    ui->loadingCircle2->setProgress(0);
-    ui->loadingCircle2->setSpeed(240);
-    ui->loadingCircle2->setLoading(true);
-    ui->loadingCircle3->setProgress(0);
-    ui->loadingCircle3->setSpeed(240);
-    ui->loadingCircle3->setLoading(true);
-    ui->loadingCircle4->setProgress(0);
-    ui->loadingCircle4->setSpeed(240);
-    ui->loadingCircle4->setLoading(true);
-
-    ui->loadingDots->setLoading(true);
-    ui->loadingDots2->setLoading(true);
-    ui->loadingDots3->setLoading(true);
-    ui->loadingDots4->setLoading(true);
-
-    ui->loadingSquares->setLoading(true);
-    ui->loadingSquares2->setLoading(true);
-    ui->loadingSquares3->setLoading(true);
-    ui->loadingSquares4->setLoading(true);
-    //
-    entry = {"Entry 1"};
-    ui->scroll->addEntry(entry);
-    entry = {"Entry 2"};
-    ui->scroll->addEntry(entry);
-    entry        = {"Entry 3"};
-    entry.grayed = true;
-    ui->scroll->addEntry(entry);
-    ui->scroll->hideGrayedEntries();
-    ui->scroll->setRounded(true);
-    //
-
-    ui->plotter->setHorizontalScale(5.0f, 0.01f, 0.5f);
-    ui->plotter->setVerticalScale(1.0f, 0.5f);
-    ui->plotter->setNotchDuration(1.0f);
-    ui->oscilloscope->setMaxValue(1.0f);
-
-    constexpr int periodSamples = 120;
-    constexpr int periods       = 12;
-    QVector<float> onePeriod;
-    onePeriod.reserve(periodSamples);
-
-    for (int i = 0; i < periodSamples; i++)
-    {
-        const float phaseDeg = (360.0f * static_cast<float>(i)) / static_cast<float>(periodSamples);
-        onePeriod.push_back(qSin(qDegreesToRadians(phaseDeg)));
-    }
-
-    m_oscFrame.reserve(periodSamples * periods);
-    for (int p = 0; p < periods; p++)
-        for (float sample : onePeriod)
-            m_oscFrame.push_back(sample);
-
-    m_oscZeroIndex = static_cast<uint32_t>(m_oscFrame.size() / 2);
-    ui->oscilloscope->setFrame(m_oscFrame, m_oscZeroIndex);
-    ui->oscilloscope->setSampleWindow(10.0f, 241, m_oscZeroIndex);
-    //
-    //
-    ui->picker->addEntry({"Entry 1"});
-    ui->picker->addEntry({"Entry 2"});
-    ui->picker->addEntry({"Entry 3"});
-    ui->picker->addEntry({"Entry 4"});
-
-    connect(&m_timer, SIGNAL(timeout()), this, SLOT(timerTick()));
-    connect(&m_timer2, SIGNAL(timeout()), this, SLOT(timerTick2()));
-
-    m_timer.setInterval(1000);
-    m_timer.setSingleShot(false);
-    m_timer.start();
-
-    m_timer2.setInterval(100);
-    m_timer2.setSingleShot(false);
-    m_timer2.start();
+    setAccentColor(QColor("#2563eb"));
+    setStyleSheet(
+        "QComboBox, QSpinBox, QDoubleSpinBox { padding: 5px; }"
+        "QComboBox QAbstractItemView::item { min-height: 36px; }");
+    connect(d->navigation, &QComboBox::currentIndexChanged, ui->stackedWidget, &QStackedWidget::setCurrentIndex);
+    connect(ui->stackedWidget, &QStackedWidget::currentChanged, this, [this](int index) {
+        QSignalBlocker blocker(d->navigation);
+        d->navigation->setCurrentIndex(index);
+        d->pageCount->setText(QString("%1 / 5").arg(index + 1));
+        synchronizeDemoTimers();
+    });
+    m_pickerTimer.setObjectName("pickerDemoTimer");
+    m_pickerTimer.setInterval(1000);
+    m_demoTimer.setObjectName("pageDemoTimer");
+    m_demoTimer.setInterval(50);
+    connect(&m_pickerTimer, &QTimer::timeout, this, &MainWindow::addPickerEntry);
+    connect(&m_demoTimer, &QTimer::timeout, this, &MainWindow::demoTick);
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this,
+            [this](Qt::ApplicationState) { synchronizeDemoTimers(); });
+    m_ready = true;
+    synchronizeDemoTimers();
+    log("Ready for testing.");
 }
-//=========================================================
-MainWindow::~MainWindow() { delete ui; }
-//=========================================================
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::buildHeader()
+{
+    auto* header = new QWidget;
+    header->setObjectName("showcaseHeader");
+    auto* layout = new QVBoxLayout(header);
+    layout->setContentsMargins(16, 12, 16, 12);
+    layout->setSpacing(10);
+    auto* titleRow = new QHBoxLayout;
+    auto* title = demo::label("UltraGUI");
+    auto font = title->font(); font.setPointSizeF(21); font.setBold(true); title->setFont(font);
+    titleRow->addWidget(title, 1);
+    auto* version = demo::label(QString::fromStdString(gui::UltraGui::version().text));
+    version->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    titleRow->addWidget(version);
+    layout->addLayout(titleRow);
+    auto* appearance = demo::controls(layout);
+    d->theme = demo::combo({"Light theme", "Dark theme"}, "themeCombo");
+    d->theme->setMinimumWidth(112);
+    appearance->addWidget(d->theme);
+    connect(d->theme, &QComboBox::currentIndexChanged, this, [this](int index) { setDarkTheme(index == 1); });
+    for (const auto& color : {QColor("#2563eb"), QColor("#9333ea")})
+    {
+        auto* swatch = new QPushButton;
+        swatch->setAccessibleName("Accent " + color.name());
+        swatch->setFixedSize(44, 40);
+        swatch->setStyleSheet(QString("background-color: %1; border-radius: 7px;").arg(color.name()));
+        appearance->addWidget(swatch);
+        connect(swatch, &QPushButton::clicked, this, [this, color] { setAccentColor(color); });
+    }
+    d->accentButton = demo::button("Other…", "accentColorButton");
+    d->accentButton->setAccessibleName("Choose another accent color");
+    appearance->addWidget(d->accentButton);
+    connect(d->accentButton, &gui::UGButton::onClick, this, [this] {
+        const auto color = QColorDialog::getColor(palette().accent().color(), this, "Accent color");
+        if (color.isValid()) setAccentColor(color);
+    });
+    auto* navRow = new QHBoxLayout;
+    navRow->setSpacing(8);
+    auto* previous = demo::button("‹", "previousPage");
+    auto* next = demo::button("›", "nextPage");
+    previous->setAccessibleName("Previous section"); next->setAccessibleName("Next section");
+    d->navigation = demo::combo({"Buttons and states", "Selections and lists", "Values and displays", "Graphs and signals", "Loading and frames"}, "pageNavigation");
+    d->navigation->setAccessibleName("Demo section");
+    d->pageCount = demo::label("1 / 5");
+    d->pageCount->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    navRow->addWidget(previous); navRow->addWidget(d->navigation, 1); navRow->addWidget(d->pageCount); navRow->addWidget(next);
+    layout->addLayout(navRow);
+    connect(previous, &gui::UGButton::onClick, this, [this] { d->navigation->setCurrentIndex((d->navigation->currentIndex() + 4) % 5); });
+    connect(next, &gui::UGButton::onClick, this, [this] { d->navigation->setCurrentIndex((d->navigation->currentIndex() + 1) % 5); });
+    ui->mainLayout->insertWidget(0, header);
+}
+
+void MainWindow::setDarkTheme(bool dark)
+{
+    const bool updates = updatesEnabled();
+    setUpdatesEnabled(false);
+    const QString sheet = styleSheet();
+    setStyleSheet(QString());
+    auto p = QApplication::palette();
+    p.setColor(QPalette::Window, QColor(dark ? "#111827" : "#edf1f7"));
+    p.setColor(QPalette::Base, QColor(dark ? "#334155" : "#e7edf5"));
+    p.setColor(QPalette::Button, QColor(dark ? "#283449" : "#e4eaf3"));
+    const QColor text(dark ? "#f1f5f9" : "#172033");
+    for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) p.setColor(role, text);
+    p.setColor(QPalette::AlternateBase, QColor(dark ? "#94a3b8" : "#64748b"));
+    p.setColor(QPalette::Mid, QColor(dark ? "#3b4962" : "#cbd5e1"));
+    p.setColor(QPalette::Midlight, p.color(QPalette::Mid));
+    p.setColor(QPalette::HighlightedText, Qt::white);
+    for (auto role : {QPalette::ButtonText, QPalette::Text, QPalette::WindowText}) p.setColor(QPalette::Disabled, role, QColor(dark ? "#778399" : "#8793a7"));
+    QApplication::setPalette(p);
+    setPalette(p);
+    if (d->iconButton)
+    {
+        QPixmap icon(48, 48);
+        icon.setDevicePixelRatio(2);
+        icon.fill(Qt::transparent);
+        QPainter painter(&icon);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(text);
+        QPainterPath triangle;
+        triangle.moveTo(7, 4); triangle.lineTo(19, 12); triangle.lineTo(7, 20); triangle.closeSubpath();
+        painter.drawPath(triangle);
+        painter.end();
+        d->iconButton->setIcon(QIcon(icon));
+    }
+    if (auto* header = findChild<QWidget*>("showcaseHeader"))
+    {
+        QPalette headerPalette;
+        headerPalette.setColor(QPalette::Window, QColor(dark ? "#1f2937" : "#ffffff"));
+        header->setAutoFillBackground(true);
+        header->setPalette(headerPalette);
+    }
+    setStyleSheet(sheet);
+    setUpdatesEnabled(updates);
+}
+
+void MainWindow::setAccentColor(const QColor& color)
+{
+    auto p = palette();
+    p.setColor(QPalette::Accent, color);
+    p.setColor(QPalette::Highlight, color);
+    QApplication::setPalette(p);
+    setPalette(p);
+}
+
+void MainWindow::log(const QString& message) { if (d->logger) d->logger->push(message); }
+
+void MainWindow::configureButton()
+{
+    const bool automatic = d->buttonAuto->isChecked();
+    if (!automatic && !d->buttonToggle->isChecked())
+    {
+        QSignalBlocker blocker(d->buttonToggle);
+        d->buttonToggle->setChecked(true);
+    }
+    d->testButton->setToggleMode(d->buttonToggle->isChecked());
+    d->testButton->setAutoMode(automatic);
+    d->testButton->useHovering(d->hover->isChecked());
+    d->testButton->setSync(d->buttonSync->isChecked());
+    d->led->deactivate();
+}
+
+void MainWindow::setDemoValue(double value)
+{
+    d->slider->set(static_cast<float>(value));
+    d->display->setValue(static_cast<float>(value));
+    d->valueLabel->setText(QString::number(value, 'f', 2));
+    const QSignalBlocker blocker(d->value);
+    d->value->setValue(value);
+}
+
+void MainWindow::resetPicker()
+{
+    d->picker->clear();
+    for (int i = 1; i <= 4; ++i) d->picker->addEntry(gui::UltraEntry(QString("Option %1").arg(i), i, false, QString("Data %1").arg(i)));
+    m_nextPickerID = 5;
+    d->pickerStatus->setText("4 options · no selection");
+    synchronizeDemoTimers();
+}
+
+void MainWindow::addPickerEntry()
+{
+    if (m_nextPickerID > 100) return;
+    const int id = m_nextPickerID++;
+    d->picker->addEntry(gui::UltraEntry(QString("Option %1").arg(id), id, false, QString("Data %1").arg(id)));
+    d->pickerStatus->setText(QString("%1 options · open the list and choose").arg(id));
+    synchronizeDemoTimers();
+}
+
+float MainWindow::sampleAt(int index) const
+{
+    const double phase = (index % 240) * (2.0 * 3.14159265358979323846 / 240.0);
+    switch (d->waveform->currentIndex())
+    {
+        case 1: return std::sin(phase) >= 0 ? 0.8f : -0.8f;
+        case 2: return index % 241 == 0 ? (index % 2 ? -1.0f : 1.0f) : 0.05f * std::sin(phase);
+        case 3: return 0.65f * std::sin(phase) + 0.2f * std::sin(phase * 9.0);
+        default: return 0.9f * std::sin(phase);
+    }
+}
+
+void MainWindow::rebuildSignal()
+{
+    m_scopeFrame.resize(4801);
+    for (int i = 0; i < m_scopeFrame.size(); ++i) m_scopeFrame[i] = sampleAt(i);
+    m_scopeCenter = 2400;
+    d->scope->setFrame(m_scopeFrame, m_scopeCenter);
+    { const QSignalBlocker blocker(d->scopePosition); d->scopePosition->setValue(m_scopeCenter); }
+    updateScopeWindow();
+    d->plotter->setPaused(false);
+    d->plotter->clear();
+    m_sampleIndex = 0;
+    for (int i = 0; i < 1000; ++i) d->plotter->add(sampleAt(m_sampleIndex++));
+    d->plotter->setPaused(!d->graphRunning->isChecked());
+    d->signalStatus->setText("1000 initial samples · center 2400");
+}
+
+void MainWindow::updateScopeWindow()
+{
+    const auto samples = d->scopeWindow->currentData().toUInt();
+    d->scope->setSampleWindow(samples * 0.005f, samples, m_scopeCenter);
+}
+
+void MainWindow::setProgress(int value)
+{
+    m_progress = std::clamp(value, 0, 1000);
+    d->bar->setProgressBar(m_progress);
+    for (auto* circle : d->circles) circle->setProgress(static_cast<uint8_t>(m_progress / 10));
+    const QSignalBlocker blocker(d->progress);
+    d->progress->setValue(m_progress);
+    d->progressLabel->setText(QString("Target: %1%").arg(m_progress / 10));
+}
+
+void MainWindow::setIndicatorState()
+{
+    const bool running = d->indicatorsRunning->isChecked();
+    for (auto* circle : d->circles) circle->setLoading(running);
+    for (auto* dots : d->dots) dots->setLoading(running);
+    for (auto* squares : d->squares) squares->setLoading(running);
+}
+
+void MainWindow::setIndicatorSpeed(int speed)
+{
+    for (auto* circle : d->circles) circle->setSpeed(120 * (speed + 1));
+    for (auto* dots : d->dots) dots->setSpeed(static_cast<gui::UGLoadingDots::BlinkingSpeed>(speed));
+    for (auto* squares : d->squares)
+    {
+        squares->setLoading(false);
+        squares->setSpeed(static_cast<gui::UGLoadingSquares::AnimationSpeed>(speed));
+        squares->setLoading(d->indicatorsRunning->isChecked());
+    }
+}
+
+void MainWindow::demoTick()
+{
+    if (ui->stackedWidget->currentIndex() == Signals)
+    {
+        for (int i = 0; i < 10; ++i) d->plotter->add(sampleAt(m_sampleIndex++));
+        m_scopeCenter = (m_scopeCenter + 2) % m_scopeFrame.size();
+        d->scope->setZeroIndex(m_scopeCenter);
+        { const QSignalBlocker blocker(d->scopePosition); d->scopePosition->setValue(m_scopeCenter); }
+        d->signalStatus->setText(QString("%1 samples generated · center %2").arg(m_sampleIndex).arg(m_scopeCenter));
+    }
+    else if (ui->stackedWidget->currentIndex() == Loading)
+    {
+        if (m_progress >= 1000) { d->bar->setProgressBarToZero(); setProgress(0); }
+        else setProgress(m_progress + 5);
+    }
+}
+
+void MainWindow::synchronizeDemoTimers()
+{
+    if (!m_ready) return;
+    const auto state = QGuiApplication::applicationState();
+    const bool visible = isVisible() && !isMinimized() && state != Qt::ApplicationHidden && state != Qt::ApplicationSuspended;
+    const int page = ui->stackedWidget->currentIndex();
+    const bool add = visible && page == Selection && d->autoAdd->isChecked() && m_nextPickerID <= 100;
+    const bool animate = visible && ((page == Signals && d->graphRunning->isChecked()) || (page == Loading && d->autoProgress->isChecked()));
+    if (add && !m_pickerTimer.isActive()) m_pickerTimer.start();
+    else if (!add) m_pickerTimer.stop();
+    if (animate && !m_demoTimer.isActive()) m_demoTimer.start();
+    else if (!animate) m_demoTimer.stop();
+}
+
+bool MainWindow::event(QEvent* event)
+{
+    const bool result = QMainWindow::event(event);
+    if (event->type() == QEvent::Show || event->type() == QEvent::Hide || event->type() == QEvent::WindowStateChange) synchronizeDemoTimers();
+    return result;
+}
+
+void MainWindow::exportGraph(bool oscilloscope)
+{
+    const QString file = QFileDialog::getSaveFileName(this, "Export graph", "signal.png", "PNG image (*.png)");
+    if (file.isEmpty()) return;
+    QWidget* graph = oscilloscope ? static_cast<QWidget*>(d->scope) : static_cast<QWidget*>(d->plotter);
+    QImage image(graph->size() * 2, QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(2);
+    image.fill(Qt::transparent);
+    if (oscilloscope) d->scope->renderTo(&image);
+    else d->plotter->renderTo(&image);
+    if (!image.save(file)) QMessageBox::warning(this, "Export", "Unable to save the graph to the selected path.");
+}

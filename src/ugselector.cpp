@@ -1,21 +1,24 @@
 #include "ugselector.h"
 
+#include <algorithm>
 #include <math.h>
 
 #include <QMouseEvent>
 #include <QPainter>
+
+#include "ugconfiguration.h"
 
 using namespace gui;
 
 //=========================================================
 QRectF UGSelector::_animationToRect()
 {
-    uint32_t selectorWidth  = 4;
-    uint32_t selectorHeight = m_sectionHeight;
-    uint32_t maxValue       = m_entries.size() * 100;
-    uint32_t y              = (uint32_t)(((float)m_animation / (float)maxValue) * (float)(height()));
-    QRect toReturn(0, y, selectorWidth, selectorHeight);
-    return toReturn;
+    const qreal selectorWidth  = 4.0;
+    const qreal entryHeight    = std::max(1.0, static_cast<qreal>(height()) / m_entries.size());
+    const qreal selectorHeight = entryHeight / 2.0;
+    const qreal maxValue       = m_entries.size() * 100.0;
+    const qreal centerY        = (m_animation / maxValue) * height() + entryHeight / 2.0;
+    return QRectF(0.0, centerY - selectorHeight / 2.0, selectorWidth, selectorHeight);
 }
 //=========================================================
 uint32_t UGSelector::_selectorToAnimation() { return (m_selector * 100); }
@@ -43,17 +46,21 @@ void UGSelector::_resetSelector() { m_selector = -1; }
 //=========================================================
 void UGSelector::_tick()
 {
-    uint32_t targetAnimation = _selectorToAnimation();
-    float toSum              = (float)labs((int)targetAnimation - (int)m_animation) / 5.0f;
+    const qint64 steps = m_timer.takeSteps();
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
+    {
+        uint32_t targetAnimation = _selectorToAnimation();
+        float toSum              = (float)labs((int)targetAnimation - (int)m_animation) / 5.0f;
 
-    if (targetAnimation > m_animation)
-        m_animation += ceil(toSum);
-    else if (targetAnimation < m_animation)
-        m_animation -= ceil(toSum);
-    else if (m_timer.isActive())
-        m_timer.stop();
+        if (targetAnimation > m_animation)
+            m_animation += ceil(toSum);
+        else if (targetAnimation < m_animation)
+            m_animation -= ceil(toSum);
+        else if (m_timer.isActive())
+            m_timer.stop();
 
-    repaint();
+    }
+    if (steps) update();
 }
 //=========================================================
 void UGSelector::paintEvent(QPaintEvent* event)
@@ -102,6 +109,12 @@ void UGSelector::paintEvent(QPaintEvent* event)
 //=========================================================
 void UGSelector::mouseMoveEvent(QMouseEvent* event)
 {
+    if (UGConfiguration::instance().pointingDevice() != PointingDevice::Mouse)
+    {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
     if (event->type() == QEvent::Type::MouseMove)
     {
         QPoint point = event->pos();
@@ -109,7 +122,7 @@ void UGSelector::mouseMoveEvent(QMouseEvent* event)
         if (point.x() > 0 && point.y() > 0)
         {
             m_currentMouseCursor = event->pos();
-            repaint();
+            update();
         }
     }
 
@@ -155,7 +168,7 @@ void UGSelector::leaveEvent(QEvent* event)
 {
     m_currentMouseCursor = QPoint();
     m_clicked            = false;
-    repaint();
+    update();
     QWidget::leaveEvent(event);
 }
 //=========================================================
@@ -170,7 +183,7 @@ UGSelector::UGSelector(QWidget* parent)
       m_maxValue(0)
 {
     m_timer.setInterval(10);
-    setMouseTracking(true);
+    setMouseTracking(UGConfiguration::instance().pointingDevice() == PointingDevice::Mouse);
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(_tick()));
 }
 //=========================================================
@@ -202,6 +215,7 @@ bool UGSelector::setEntries(const QVector<UltraEntry>& entries)
 //=========================================================
 void UGSelector::clearEntries()
 {
+    m_timer.stop();
     m_entries.clear();
     _resetSelector();
     _computeAnimationBoundaries();
@@ -212,7 +226,7 @@ bool UGSelector::setGrayed(int32_t entryID, bool grayed)
 {
     if (entryID == InvalidID) return false;
 
-    for (uint8_t i = 0; i < m_entries.size(); i++)
+    for (qsizetype i = 0; i < m_entries.size(); i++)
         if (m_entries[i].id == entryID)
         {
             m_entries[i].grayed = grayed;

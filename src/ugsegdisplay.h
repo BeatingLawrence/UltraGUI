@@ -9,6 +9,7 @@
 // 7 Seg display has its charm
 
 #include <QWidget>
+#include "private/paintcache.h"
 
 #include "ultragui_global.h"
 
@@ -17,6 +18,8 @@ namespace gui
     class ULTRAGUI_EXPORT UGSegDisplay : public QWidget
     {
        private:
+        detail::PaintCache m_face;
+        void _draw(QPainter& painter);
         float m_value;
 
         uint8_t m_int, m_dec;

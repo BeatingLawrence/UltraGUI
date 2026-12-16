@@ -10,8 +10,9 @@
 
 #include <QPainterPath>
 #include <QRandomGenerator>
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QWidget>
+#include <optional>
 
 #include "types.h"
 #include "ultragui_global.h"
@@ -26,18 +27,32 @@ namespace gui
         uint32_t m_maxLines;
         int m_step;
         int m_offset;
-        QPoint m_cursor;
-        QTimer m_newEntryAnimTimer;
+        QPoint m_cursor{-1, -1};
+        std::optional<QPointF> m_pressPosition;
+        bool m_scrollDrag = false;
+        detail::AnimationTimer m_newEntryAnimTimer;
         int m_newEntryAnimation;
         bool m_snapToBottom;
         QPalette m_palette;
 
+        uint8_t m_radius;
+        bool m_border;
+        bool m_geometryRequired;
+        QPainterPath m_frame;
+
+        void _computeGeometry();
+        void _cancelSelectionIfMoved(const QPointF& position);
+        void _releaseSelection(const QPointF& position);
+
         virtual void paintEvent(QPaintEvent* event) override;
+        bool event(QEvent* event) override;
         virtual void mousePressEvent(QMouseEvent* event) override;
+        virtual void mouseReleaseEvent(QMouseEvent* event) override;
         virtual void mouseMoveEvent(QMouseEvent* event) override;
         virtual void wheelEvent(QWheelEvent* event) override;
         virtual void hideEvent(QHideEvent* event) override;
         virtual void changeEvent(QEvent* event) override;
+        virtual void resizeEvent(QResizeEvent* event) override;
 
         QRect _cappedToScreen(const QRect& r);
 
@@ -60,6 +75,10 @@ namespace gui
 
         void set_palette(const QPalette& p);
 
+        void setBorder(bool border = true);
+
+        void setRadius(uint8_t radius);
+
        signals:
         void onSelect(uint32_t);
         void onHide();
@@ -74,6 +93,7 @@ namespace gui
         UGPickerSelector m_selector;
         int m_index;
         bool m_open;
+        bool m_destroying;
 
         bool m_border;
         uint8_t m_radius;

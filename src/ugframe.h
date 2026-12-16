@@ -10,7 +10,7 @@
 #include <QColor>
 #include <QFrame>
 #include <QString>
-#include <QTimer>
+#include "private/animationtimer.h"
 
 #include "ultragui_global.h"
 
@@ -21,7 +21,7 @@ namespace gui
         Q_OBJECT
 
        private:
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         int m_alpha;
 
@@ -30,6 +30,13 @@ namespace gui
         QString m_title;
 
         Qt::Alignment m_titleAlignment;
+
+        QSize m_titleSize;
+        QFont m_titleFont;
+        QRectF m_cachedFrameRect;
+        QRect m_cachedTitleRect;
+        QString m_elidedTitle;
+        void _updateTitleGeometry();
 
         virtual void paintEvent(QPaintEvent* event) override;
 

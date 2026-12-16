@@ -10,7 +10,7 @@
 
 #include <QPainterPath>
 #include <QString>
-#include <QTimer>
+#include "private/animationtimer.h"
 
 #include "buttonlogic.h"
 #include "ultragui_global.h"
@@ -24,9 +24,12 @@ namespace gui
        private:
         uint32_t m_slideAnimation, m_animationMax;
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         QPainterPath m_path;
+        QSize m_textSize;
+        QFont m_textFont;
+        QString m_elidedOnText, m_elidedOffText;
         QString m_onText;
         QString m_offText;
 

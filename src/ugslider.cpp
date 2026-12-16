@@ -4,6 +4,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QWheelEvent>
+#include <algorithm>
 
 using namespace gui;
 
@@ -68,30 +69,35 @@ void UGSlider::paintEvent(QPaintEvent* event)
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    float pixelZeroPos = _sliderToPixel(m_zero);
-    float sliderPixel  = _sliderToPixel(m_slider);
+    const float pixelZeroPos = _sliderToPixel(m_zero);
+    const float sliderPixel  = _sliderToPixel(m_slider);
+    const qreal trackTop     = height() / 4.0;
+    const qreal trackHeight  = height() / 2.0;
+    const qreal trackLeft    = _sliderToPixel(m_min);
+    const qreal trackRight   = _sliderToPixel(m_max);
 
     // background
-    painter.fillRect(QRect(QPoint((int32_t)_sliderToPixel(m_min), (float)height() / 4.0f),
-                           QPoint((int32_t)_sliderToPixel(m_max), (float)height() - (float)height() / 4.0f)),
-                     palette().base());
+    painter.fillRect(QRectF(trackLeft, trackTop, trackRight - trackLeft, trackHeight), palette().base());
 
     // slider
-    painter.fillRect(QRect(QPoint(pixelZeroPos, (float)height() / 4.0f),
-                           QPoint(sliderPixel, (float)height() - (float)height() / 4.0f)),
-                     palette().accent());
+    const qreal rangeLeft  = std::min(pixelZeroPos, sliderPixel);
+    const qreal rangeRight = std::max(pixelZeroPos, sliderPixel);
+    if (rangeRight > rangeLeft)
+        painter.fillRect(QRectF(rangeLeft, trackTop, rangeRight - rangeLeft, trackHeight), palette().accent());
 
     painter.setPen(QPen(palette().windowText(), 2));
 
     // zero-line
-    painter.drawLine(QPoint(pixelZeroPos, 0), QPoint(pixelZeroPos, height()));
+    painter.drawLine(QPointF(pixelZeroPos, 0.0), QPointF(pixelZeroPos, height()));
 
     // cursor
     painter.setPen(QPen(Qt::PenStyle::NoPen));
     painter.setBrush(palette().alternateBase());
-    QRect cursor(QPoint(0, 0), QSize(height(), height()));
-    cursor.moveCenter(QPoint(sliderPixel, height() / 2));
-    painter.drawEllipse(cursor);
+    const qreal knobHeight = std::min(height() * 0.6, std::max(4.0, height() - 8.0));
+    const qreal knobWidth  = std::max(6.0, std::min(height() * 0.25, knobHeight * 0.6));
+    const qreal knobRadius = knobWidth * 0.4;
+    const QRectF cursor(sliderPixel - knobWidth / 2.0, (height() - knobHeight) / 2.0, knobWidth, knobHeight);
+    painter.drawRoundedRect(cursor, knobRadius, knobRadius);
 }
 //=========================================================
 void UGSlider::mouseMoveEvent(QMouseEvent* event)
@@ -101,7 +107,7 @@ void UGSlider::mouseMoveEvent(QMouseEvent* event)
         float pos = event->position().x();
         m_slider  = _pixelToSlider(_cap(pos));
         emit onChange(m_slider);
-        repaint();
+        update();
     }
 
     QWidget::mouseMoveEvent(event);
@@ -121,7 +127,7 @@ void UGSlider::mousePressEvent(QMouseEvent* event)
         emit onChange(m_slider);
     }
 
-    repaint();
+    update();
 }
 //=========================================================
 void UGSlider::wheelEvent(QWheelEvent* event)
@@ -135,9 +141,9 @@ void UGSlider::wheelEvent(QWheelEvent* event)
         _incSlider(var);
 
     emit onChange(m_slider);
-    repaint();
+    update();
 
-    QWidget::wheelEvent(event);
+    event->accept();
 }
 //=========================================================
 UGSlider::UGSlider(QWidget* parent)

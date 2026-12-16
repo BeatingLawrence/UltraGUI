@@ -43,7 +43,7 @@
  */
 
 #include <QPainterPath>
-#include <QTimer>
+#include "private/animationtimer.h"
 
 #include "buttonlogic.h"
 #include "types.h"
@@ -80,7 +80,18 @@ namespace gui
 
         UltraEntry m_entry;
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
+
+        QString m_fitText;
+        QFont m_fitSourceFont, m_fitFont;
+        QSize m_fitSize;
+        QPixmap m_cachedIcon;
+        qint64 m_iconKey = 0;
+        qint64 m_iconPaletteKey = 0;
+        QSize m_cachedIconSize;
+        qreal m_iconRatio = 0;
+        QIcon::Mode m_iconMode = QIcon::Normal;
+        QIcon::State m_iconState = QIcon::Off;
 
         //=====================geometry
         QPainterPath m_frame;

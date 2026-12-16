@@ -28,7 +28,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTOMOC ON)
-set(CMAKE_DEBUG_POSTFIX -d)
+
+set(ULTRAGUI_MAX_FPS 60 CACHE STRING "Maximum animation refresh rate (1-60 FPS)")
+if(NOT ULTRAGUI_MAX_FPS MATCHES "^[1-9][0-9]*$" OR ULTRAGUI_MAX_FPS LESS 1 OR ULTRAGUI_MAX_FPS GREATER 60)
+    message(FATAL_ERROR "ULTRAGUI_MAX_FPS must be an integer between 1 and 60")
+endif()
+
+if(NOT ANDROID)
+    set(CMAKE_DEBUG_POSTFIX -d)
+endif()
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "../dist" CACHE PATH "Install path" FORCE)
@@ -73,6 +81,7 @@ target_link_libraries(UltraGUI
 target_compile_definitions(UltraGUI
     PRIVATE
         ULTRAGUI_LIBRARY
+        ULTRAGUI_MAX_FPS=${ULTRAGUI_MAX_FPS}
         LIBRARY_VERSION="${CMAKE_PROJECT_VERSION}"
         LIBRARY_VERSION_TWEAK=${CMAKE_PROJECT_VERSION_TWEAK}
 )
@@ -88,5 +97,21 @@ install(DIRECTORY src/ DESTINATION include/ultragui FILES_MATCHING PATTERN "*.h"
 
 file(GLOB_RECURSE TESTAPP_SOURCES CONFIGURE_DEPENDS "testApp/*")
 
-add_executable(TestAPP EXCLUDE_FROM_ALL ${TESTAPP_SOURCES})
+if(ANDROID)
+    qt_add_executable(TestAPP ${TESTAPP_SOURCES})
+else()
+    qt_add_executable(TestAPP EXCLUDE_FROM_ALL ${TESTAPP_SOURCES})
+endif()
+
 target_link_libraries(TestAPP PRIVATE UltraGUI)
+
+option(ULTRAGUI_BUILD_TESTS "Build UltraGUI regression tests" OFF)
+if(ULTRAGUI_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+option(ULTRAGUI_BUILD_BENCHMARKS "Build the standalone performance probe" OFF)
+if(ULTRAGUI_BUILD_BENCHMARKS)
+    add_subdirectory(benchmarks)
+endif()

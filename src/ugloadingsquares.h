@@ -4,7 +4,7 @@
 // QPalette roles used by UGLoadingSquares:
 // - WindowText: fill color for animated squares.
 
-#include <QTimer>
+#include "private/animationtimer.h"
 #include <QWidget>
 
 #include "ultragui_global.h"
@@ -31,7 +31,7 @@ namespace gui
 
         unsigned int m_animation;
 
-        QTimer m_timer;
+        detail::AnimationTimer m_timer;
 
         AnimationSpeed m_speed;
 

@@ -3,7 +3,15 @@
 #include <QApplication>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScreen>
+#include <QScroller>
+#include <QScrollerProperties>
+#include <QScrollEvent>
+#include <QScrollPrepareEvent>
+#include <algorithm>
+#include <cmath>
 
+#include "ugconfiguration.h"
 #include "ultragui.h"
 
 #define MARGIN_LEFT 5
@@ -11,103 +19,251 @@
 
 using namespace gui;
 
+namespace
+{
+constexpr qreal PickerBorderWidth = 1.0;
+constexpr qreal PickerBorderInset = PickerBorderWidth / 2.0;
+}  // namespace
+
+//=========================================================
+void UGPickerSelector::_computeGeometry()
+{
+    m_frame.clear();
+    QRectF r(rect());
+
+    if (m_border)
+        r.adjust(PickerBorderInset, PickerBorderInset, -PickerBorderInset, -PickerBorderInset);
+
+    if (m_radius)
+        m_frame.addRoundedRect(r, m_radius, m_radius);
+    else
+        m_frame.addRect(r);
+
+    m_geometryRequired = false;
+}
 //=========================================================
 void UGPickerSelector::paintEvent(QPaintEvent* event)
 {
     (void)event;
     QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    if (m_geometryRequired) _computeGeometry();
 
     painter.save();
+    painter.setPen(Qt::NoPen);
     painter.setBrush(m_palette.base());
-    painter.setPen(QPen(m_palette.base().color()));
-    painter.drawRect(rect());
+    painter.drawPath(m_frame);
     painter.restore();
 
-    QRect r(MARGIN_LEFT, 0, width() - MARGIN_RIGHT, m_step);
-    int offset = m_offset % m_step;
-
-    painter.save();
-    painter.translate(QPoint(0, -offset));
-    painter.setPen(QPen(m_palette.text(), 1));
-
-    for (int i = m_offset / m_step; i < m_entries->size(); i++)
+    if (m_step > 0)
     {
-        if (r.translated(QPoint(0, -offset)).contains(m_cursor))
-            painter.fillRect(r, UltraGui::faded(m_palette.accent().color()));
+        painter.save();
+        painter.setClipPath(m_frame);
 
-        painter.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, (*m_entries)[i].text);
-        r.translate(0, m_step);
+        int offset = m_offset % m_step;
+        QRect r(0, 0, width(), m_step);
 
-        if (r.translated(QPoint(0, (-offset) - m_step)).bottom() > height()) break;
+        painter.save();
+        painter.translate(QPoint(0, -offset));
+        painter.setPen(QPen(m_palette.text(), 1));
+
+        for (int i = m_offset / m_step; i < m_entries->size(); i++)
+        {
+            if (r.translated(QPoint(0, -offset)).contains(m_cursor))
+                painter.fillRect(r, UltraGui::faded(m_palette.accent().color()));
+
+            painter.drawText(r.adjusted(MARGIN_LEFT, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                             (*m_entries)[i].text);
+            r.translate(0, m_step);
+
+            if (r.translated(QPoint(0, (-offset) - m_step)).bottom() > height()) break;
+        }
+        painter.restore();
+
+        if (m_newEntryAnimTimer.isActive())
+        {
+            // new entry animation in progress
+
+            QColor color(m_palette.accent().color());
+            QRect animation(0, 0, width(), m_step);
+            animation.moveBottom(height());
+
+            QLinearGradient gradient(animation.topLeft(), animation.bottomLeft());
+            color.setAlpha(0);
+            gradient.setColorAt(0, color);
+            color.setAlpha(m_newEntryAnimation * 5);
+            gradient.setColorAt(1, color);
+            painter.fillRect(animation, QBrush(gradient));
+        }
+        painter.restore();
     }
 
-    painter.restore();
-    QColor color(m_palette.accent().color());
-
-    if (m_newEntryAnimTimer.isActive())
+    if (m_border)
     {
-        // new entry animation in progress
-
-        QRect animation(0, 0, width(), m_step);
-        animation.moveBottom(height());
-
-        QLinearGradient gradient(animation.topLeft(), animation.bottomLeft());
-        color.setAlpha(0);
-        gradient.setColorAt(0, color);
-        color.setAlpha(m_newEntryAnimation * 5);
-        gradient.setColorAt(1, color);
-        painter.fillRect(animation, QBrush(gradient));
+        painter.save();
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(m_palette.buttonText(), PickerBorderWidth, Qt::SolidLine, Qt::RoundCap, Qt::MiterJoin));
+        painter.drawPath(m_frame);
+        painter.restore();
     }
+    painter.end();
 }
 //=========================================================
 void UGPickerSelector::mousePressEvent(QMouseEvent* event)
 {
-    hide();
+    if (!QRectF(rect()).contains(event->position()))
+    {
+        event->accept();
+        hide();
+        return;
+    }
+    if (event->button() != Qt::LeftButton)
+    {
+        QWidget::mousePressEvent(event);
+        return;
+    }
+
     event->accept();
+    auto* scroller = QScroller::scroller(this);
+    m_pressPosition.reset();
+    if (scroller->state() != QScroller::Scrolling) m_pressPosition = event->position();
+    scroller->stop();
+    m_snapToBottom = false;
 
-    if (!rect().contains(event->pos(), true)) return;
+    // Qt Widgets delivers touchscreen input to popups as mouse events.
+    m_scrollDrag = UGConfiguration::instance().pointingDevice() == PointingDevice::TouchScreen
+        || event->deviceType() == QInputDevice::DeviceType::TouchScreen;
+    if (m_scrollDrag)
+    {
+        m_cursor = QPoint(-1, -1);
+        scroller->handleInput(QScroller::InputPress, event->position(), event->timestamp());
+        update();
+    }
+}
+//=========================================================
+void UGPickerSelector::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() != Qt::LeftButton)
+    {
+        QWidget::mouseReleaseEvent(event);
+        return;
+    }
+    event->accept();
+    if (m_scrollDrag)
+    {
+        m_scrollDrag = false;
+        if (QScroller::scroller(this)->handleInput(QScroller::InputRelease, event->position(), event->timestamp()))
+            m_pressPosition.reset();
+    }
+    _releaseSelection(event->position());
+}
+//=========================================================
+void UGPickerSelector::_cancelSelectionIfMoved(const QPointF& position)
+{
+    if (m_pressPosition && (position - *m_pressPosition).manhattanLength() >= QApplication::startDragDistance())
+        m_pressPosition.reset();
+}
+//=========================================================
+void UGPickerSelector::_releaseSelection(const QPointF& position)
+{
+    _cancelSelectionIfMoved(position);
+    const bool isTap = m_pressPosition.has_value();
+    m_pressPosition.reset();
+    if (!isTap || m_step <= 0 || !QRectF(rect()).contains(position)) return;
 
-    int idx = (event->pos().y() + m_offset) / m_step;
-    emit onSelect(idx);
-    QWidget::mousePressEvent(event);
+    const auto index = static_cast<uint32_t>((position.y() + m_offset) / m_step);
+    if (index >= m_entries->size()) return;
+    hide();
+    emit onSelect(index);
 }
 //=========================================================
 void UGPickerSelector::mouseMoveEvent(QMouseEvent* event)
 {
+    _cancelSelectionIfMoved(event->position());
+    if (m_scrollDrag && event->buttons().testFlag(Qt::LeftButton))
+    {
+        if (QScroller::scroller(this)->handleInput(QScroller::InputMove, event->position(), event->timestamp()))
+            m_pressPosition.reset();
+        event->accept();
+        return;
+    }
+    if (UGConfiguration::instance().pointingDevice() != PointingDevice::Mouse)
+    {
+        QWidget::mouseMoveEvent(event);
+        return;
+    }
+
     m_cursor = event->pos();
-    repaint();
+    update();
     QWidget::mouseMoveEvent(event);
 }
 //=========================================================
 void UGPickerSelector::wheelEvent(QWheelEvent* event)
 {
-    auto m = event->pixelDelta();
+    qreal delta = event->pixelDelta().y();
+    if (qFuzzyIsNull(delta)) delta = event->angleDelta().y() / 120.0 * std::max(1, m_step) * 3;
+    m_scrollDrag = false;
+    m_pressPosition.reset();
+    QScroller::scroller(this)->stop();
 
-    if (m.y() > 0)
-        decOffset(qAbs(m.y()));
+    if (delta > 0)
+        decOffset(delta);
     else
-        incOffset(qAbs(m.y()));
+        incOffset(-delta);
 
-    repaint();
+    update();
+    event->accept();
 }
 //=========================================================
 void UGPickerSelector::hideEvent(QHideEvent* event)
 {
+    m_scrollDrag = false;
+    m_pressPosition.reset();
+    QScroller::scroller(this)->stop();
     emit onHide();
     QWidget::hideEvent(event);
 }
 //=========================================================
 void UGPickerSelector::changeEvent(QEvent* event)
 {
-    if (event->type() == QEvent::FontChange) m_step = height() / font().pixelSize();
+    if (event->type() == QEvent::FontChange) update();
     QWidget::changeEvent(event);
+}
+//=========================================================
+void UGPickerSelector::resizeEvent(QResizeEvent* event)
+{
+    m_geometryRequired = true;
+    QWidget::resizeEvent(event);
 }
 //=========================================================
 QRect UGPickerSelector::_cappedToScreen(const QRect& r)
 {
-    QRect screen = QApplication::screenAt(pos())->geometry();
+    QScreen* screen = QApplication::screenAt(r.topLeft());
+
+    if (!screen && parentWidget()) screen = parentWidget()->screen();
+
+    if (!screen) screen = QApplication::primaryScreen();
+
+    if (!screen) return r;
+
+    QRect screenRect = screen->availableGeometry();
+    if (!screenRect.isValid()) screenRect = screen->geometry();
+    if (!screenRect.isValid()) return r;
     QRect ret(r);
-    if (ret.bottom() > screen.bottom()) ret.setBottom(screen.bottom());
+    const int pickerBottom = r.top() + m_step - 1;
+    const int below = std::max(0, screenRect.bottom() - r.top() + 1);
+    const int above = std::max(0, pickerBottom - screenRect.top() + 1);
+    if (r.height() > below && above > below)
+    {
+        ret.setHeight(std::max(1, std::min(r.height(), above)));
+        ret.moveBottom(pickerBottom);
+    }
+    else ret.setHeight(std::max(1, std::min(r.height(), below)));
+    ret.setWidth(std::min(std::max(1, r.width()), screenRect.width()));
+    ret.moveLeft(std::clamp(ret.left(), screenRect.left(), screenRect.right() - ret.width() + 1));
+    ret.moveTop(std::clamp(ret.top(), screenRect.top(), screenRect.bottom() - ret.height() + 1));
+
     return ret;
 }
 //=========================================================
@@ -135,35 +291,49 @@ void UGPickerSelector::decOffset(float x)
     m_snapToBottom = false;  // unsnap
 }
 //=========================================================
-int UGPickerSelector::maxOffset() { return (m_entries->size() * m_step) - height(); }
+int UGPickerSelector::maxOffset() { return std::max(0, static_cast<int>(m_entries->size() * m_step) - height()); }
 //=========================================================
 void UGPickerSelector::_onTimerTick()
 {
-    if (m_newEntryAnimation)
-        m_newEntryAnimation--;
-    else
-        m_newEntryAnimTimer.stop();
+    const qint64 steps = m_newEntryAnimTimer.takeSteps();
+    for (qint64 step = 0; step < steps && m_newEntryAnimTimer.isActive(); ++step)
+    {
+        if (m_newEntryAnimation)
+            m_newEntryAnimation--;
+        else
+            m_newEntryAnimTimer.stop();
 
-    if (m_snapToBottom)
-        if (m_offset < maxOffset()) incOffset((float)m_step / 25.0f);
-
-    repaint();
+        if (m_snapToBottom)
+            if (m_offset < maxOffset()) incOffset((float)m_step / 25.0f);
+    }
+    if (steps) update();
 }
 //=========================================================
 UGPickerSelector::UGPickerSelector(QList<UltraEntry>* list, QWidget* parent)
-    : QWidget(parent, Qt::Popup),
+    : QWidget(parent, Qt::Popup | Qt::NoDropShadowWindowHint),
       m_entries(list),
       m_maxLines(20),
       m_step(0),
       m_offset(0),
-      m_newEntryAnimTimer(),
+      m_newEntryAnimTimer(this),
       m_newEntryAnimation(0),
       m_snapToBottom(false),
-      m_palette()
+      m_palette(),
+      m_radius(0),
+      m_border(false),
+      m_geometryRequired(true),
+      m_frame()
 {
+    setAttribute(Qt::WA_TranslucentBackground, true);
+    setAutoFillBackground(false);
     m_newEntryAnimTimer.setInterval(10);
     m_newEntryAnimTimer.setSingleShot(false);
-    setMouseTracking(true);
+    setMouseTracking(UGConfiguration::instance().pointingDevice() == PointingDevice::Mouse);
+    auto* scroller = QScroller::scroller(this);
+    auto properties = scroller->scrollerProperties();
+    properties.setScrollMetric(QScrollerProperties::HorizontalOvershootPolicy, QScrollerProperties::OvershootAlwaysOff);
+    properties.setScrollMetric(QScrollerProperties::VerticalOvershootPolicy, QScrollerProperties::OvershootAlwaysOff);
+    scroller->setScrollerProperties(properties);
 
     connect(&m_newEntryAnimTimer, SIGNAL(timeout()), this, SLOT(_onTimerTick()));
 }
@@ -182,6 +352,30 @@ void UGPickerSelector::move_resize(QRect r)
     m_snapToBottom = false;
 }
 //=========================================================
+bool UGPickerSelector::event(QEvent* event)
+{
+    if (event->type() == QEvent::ScrollPrepare)
+    {
+        auto* prepare = static_cast<QScrollPrepareEvent*>(event);
+        prepare->setViewportSize(size());
+        prepare->setContentPosRange(QRectF(0, 0, 0, maxOffset()));
+        prepare->setContentPos(QPointF(0, m_offset));
+        prepare->accept();
+        return true;
+    }
+    if (event->type() == QEvent::Scroll)
+    {
+        auto* scroll = static_cast<QScrollEvent*>(event);
+        m_offset = std::clamp(static_cast<int>(std::lround(scroll->contentPos().y())), 0, maxOffset());
+        m_snapToBottom = false;
+        m_cursor = QPoint(-1, -1);
+        update();
+        event->accept();
+        return true;
+    }
+    return QWidget::event(event);
+}
+//=========================================================
 void UGPickerSelector::setMaxLines(uint32_t lines) { m_maxLines = lines; }
 //=========================================================
 void UGPickerSelector::newEntry()
@@ -198,15 +392,31 @@ void UGPickerSelector::set_palette(const QPalette& p)
     update();
 }
 //=========================================================
+void UGPickerSelector::setBorder(bool border)
+{
+    if (m_border == border) return;
+    m_border           = border;
+    m_geometryRequired = true;
+    update();
+}
+//=========================================================
+void UGPickerSelector::setRadius(uint8_t radius)
+{
+    if (m_radius == radius) return;
+    m_radius           = radius;
+    m_geometryRequired = true;
+    update();
+}
+//=========================================================
 void UGPicker::_computeGeometry()
 {
     m_frame.clear();
-    QRect r = rect();
+    QRectF r(rect());
 
     if (m_border)
-        r.adjust(1, 1, -1, -1);
+        r.adjust(PickerBorderInset, PickerBorderInset, -PickerBorderInset, -PickerBorderInset);
     else
-        r.adjust(-1, -1, 1, 1);
+        r.adjust(-1.0, -1.0, 1.0, 1.0);
 
     if (m_radius)
         m_frame.addRoundedRect(r, m_radius, m_radius);
@@ -218,19 +428,20 @@ void UGPicker::_computeGeometry()
 //=========================================================
 void UGPicker::_updateSelectorPos()
 {
-    m_selector.move_resize(QRect(mapToGlobal(QPoint(0, height())), size()));
+    m_selector.move_resize(QRect(mapToGlobal(QPoint(0, 0)), size()));
 }
 //=========================================================
 void UGPicker::paintEvent(QPaintEvent* event)
 {
     (void)event;
     QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
 
     if (m_geometryRequired) _computeGeometry();
 
     painter.save();
     if (m_border)
-        painter.setPen(QPen(palette().buttonText(), 1, Qt::SolidLine, Qt::RoundCap, Qt::MiterJoin));
+        painter.setPen(QPen(palette().buttonText(), PickerBorderWidth, Qt::SolidLine, Qt::RoundCap, Qt::MiterJoin));
     else
         painter.setPen(QPen(Qt::NoPen));
 
@@ -246,17 +457,19 @@ void UGPicker::paintEvent(QPaintEvent* event)
                      text);
 
     QRectF icon(0, 0, (float)height() / 4.0f, (float)height() / 4.0f);
-
     icon.moveCenter(QPointF((float)width() - icon.width(), (float)height() / 2.0f));
 
-    auto p = painter.pen();
-    p.setWidth(2);
-    p.setColor(palette().accent().color());
-    painter.setPen(p);
+    painter.setPen(QPen(palette().accent().color(), 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
 
-    if (m_open) painter.setBrush(p.color());
-
-    painter.drawEllipse(icon);
+    const qreal inset = 1.0;
+    const qreal left = icon.left() + inset;
+    const qreal right = icon.right() - inset;
+    const qreal top = icon.top() + inset;
+    const qreal bottom = icon.bottom() - inset;
+    painter.drawLine(QPointF(left, top), QPointF(right, top));
+    painter.drawLine(QPointF(left, icon.center().y()), QPointF(right, icon.center().y()));
+    painter.drawLine(QPointF(left, bottom), QPointF(right, bottom));
 }
 //=========================================================
 void UGPicker::moveEvent(QMoveEvent* event)
@@ -285,9 +498,10 @@ void UGPicker::changeEvent(QEvent* event)
 void UGPicker::mousePressEvent(QMouseEvent* event)
 {
     _updateSelectorPos();
-    m_selector.show();
     m_open = true;
-    repaint();
+    m_selector.show();
+    hide();
+    update();
     QWidget::mousePressEvent(event);
 }
 //=========================================================
@@ -303,7 +517,8 @@ void UGPicker::_selected(uint32_t index)
 void UGPicker::_selectorHide()
 {
     m_open = false;
-    repaint();
+    if (!m_destroying) show();
+    update();
 }
 //=========================================================
 UGPicker::UGPicker(QWidget* parent)
@@ -312,19 +527,23 @@ UGPicker::UGPicker(QWidget* parent)
       m_selector(&m_entries, this),
       m_index(-1),
       m_open(false),
+      m_destroying(false),
       m_border(false),
       m_radius(0),
       m_geometryRequired(true),
       m_frame()
 {
     setMouseTracking(false);
+    auto policy = sizePolicy();
+    policy.setRetainSizeWhenHidden(true);
+    setSizePolicy(policy);
 
     m_selector.hide();
     connect(&m_selector, SIGNAL(onSelect(uint32_t)), this, SLOT(_selected(uint32_t)));
     connect(&m_selector, SIGNAL(onHide()), this, SLOT(_selectorHide()));
 }
 //=========================================================
-UGPicker::~UGPicker() {}
+UGPicker::~UGPicker() { m_destroying = true; }
 //=========================================================
 void UGPicker::addEntry(const UltraEntry& entry)
 {
@@ -338,13 +557,19 @@ void UGPicker::setMaxLines(uint32_t lines) { m_selector.setMaxLines(lines); }
 //=========================================================
 void UGPicker::setBorder(bool border)
 {
-    m_border = border;
+    if (m_border == border) return;
+    m_border           = border;
+    m_selector.setBorder(border);
+    m_geometryRequired = true;
     update();
 }
 //=========================================================
 void UGPicker::setRadius(uint8_t radius)
 {
+    if (m_radius == radius) return;
     m_radius = radius;
+    m_selector.setRadius(radius);
+    m_geometryRequired = true;
     update();
 }
 //=========================================================
@@ -365,5 +590,7 @@ void UGPicker::clear()
 {
     m_entries.clear();
     m_index = -1;
+    m_selector.hide();
+    update();
 }
 //=========================================================

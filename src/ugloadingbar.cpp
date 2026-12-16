@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QStaticText>
+#include <algorithm>
 #include <cmath>
 
 using namespace gui;
@@ -22,7 +23,7 @@ UGLoadingBar::UGLoadingBar(QWidget* parent)
       m_rounded(false),
       m_drawBackGround(true)
 {
-    setAutoFillBackground(true);
+    setAutoFillBackground(false);
     connect(&m_timer, SIGNAL(timeout()), this, SLOT(_onTimerTick()));
     m_timer.setInterval(UGLoadingBar::RefreshPeriodMs);
 }
@@ -31,59 +32,40 @@ UGLoadingBar::~UGLoadingBar() { m_timer.stop(); }
 //=========================================================
 void UGLoadingBar::setProgressBar(int status)
 {
-    m_setPoint = (uint32_t)status;
-
-    if (m_setPoint > 1000) m_setPoint = 1000;
+    const auto target = static_cast<uint32_t>(std::clamp(status, 0, 1000));
+    if (m_setPoint == target && m_progress == target) return;
+    m_setPoint = target;
 
     if (!m_timer.isActive()) m_timer.start();
 }
 //=========================================================
 void UGLoadingBar::setProgressBarToZero()
 {
+    const uint8_t previousPercentage = m_progress / 10;
+    m_timer.stop();
     m_progress = 0;
     m_setPoint = 0;
     m_pixels   = 0;
     update();
+
+    if (previousPercentage != 0) emit onPercentageChange(0);
 }
 //=========================================================
 void UGLoadingBar::_onTimerTick()
 {
-    float toSum = (float)labs((int)m_setPoint - (int)m_progress) / 10.0f;
-
-    if (m_setPoint > m_progress)
+    const qint64 steps = m_timer.takeSteps();
+    const uint8_t previousPercentage = m_progress / 10;
+    for (qint64 step = 0; step < steps && m_timer.isActive(); ++step)
     {
-        m_progress += ceil(toSum);
+        const uint32_t difference = m_setPoint > m_progress ? m_setPoint - m_progress : m_progress - m_setPoint;
+        const uint32_t increment = (difference + 9) / 10;
+        if (m_setPoint > m_progress) m_progress += increment;
+        else if (m_setPoint < m_progress) m_progress -= increment;
+        else m_timer.stop();
     }
-    else if (m_setPoint < m_progress)
-    {
-        m_progress -= ceil(toSum);
-    }
-    else if (m_timer.isActive())
-    {
-        m_timer.stop();
-    }
-
-    float factor = (float)m_progress / 1000.0f;
-
-    if (m_rounded)
-    {
-        m_pixels = ((float)width() - height()) * factor;
-    }
-    else
-    {
-        m_pixels = ((float)width()) * factor;
-    }
-
-    static uint8_t lastPercentage = 0;
-    uint8_t percentage            = (uint8_t)(factor * 100.0f);
-
-    if (lastPercentage != percentage)
-    {
-        lastPercentage = percentage;
-        emit onPercentageChange(percentage);
-    }
-
-    repaint();
+    const uint8_t percentage = m_progress / 10;
+    if (previousPercentage != percentage) emit onPercentageChange(percentage);
+    if (steps) update();
 }
 //=========================================================
 void UGLoadingBar::paintEvent(QPaintEvent* event)
@@ -97,44 +79,43 @@ void UGLoadingBar::paintEvent(QPaintEvent* event)
         painter.setRenderHint(QPainter::Antialiasing, true);
     }
 
-    QPainterPath background;
-    QPainterPath bar;
-
-    if (m_drawBackGround)
+    const float factor = m_progress / 1000.0f;
+    m_pixels = std::max(0, m_rounded ? width() - height() : width()) * factor;
+    const bool geometryChanged = m_geometrySize != size() || m_geometryRounded != m_rounded;
+    if (geometryChanged)
     {
+        m_geometrySize = size();
+        m_geometryRounded = m_rounded;
+        m_backgroundPath.clear();
         if (m_rounded)
         {
-            background.moveTo(QPoint(height() / 2, 0));
-            background.lineTo(width() - 1 - (height() / 2), 0);
-            background.arcTo(QRect(width() - 1 - height(), 0, height(), height()), 90, -180);
-            background.lineTo(height() / 2, height());
-            background.arcTo(QRect(0, 0, height(), height()), -90, -180);
+            m_backgroundPath.moveTo(QPoint(height() / 2, 0));
+            m_backgroundPath.lineTo(width() - 1 - height() / 2, 0);
+            m_backgroundPath.arcTo(QRect(width() - 1 - height(), 0, height(), height()), 90, -180);
+            m_backgroundPath.lineTo(height() / 2, height());
+            m_backgroundPath.arcTo(QRect(0, 0, height(), height()), -90, -180);
         }
-        else
-        {
-            background.addRect(QRect(0, 0, width(), height()));
-        }
-
-        painter.fillPath(background, QBrush(palette().base()));
+        else m_backgroundPath.addRect(rect());
     }
-
-    if (m_pixels != 0)
+    if (geometryChanged || m_geometryPixels != m_pixels)
     {
-        if (m_rounded)
+        m_geometryPixels = m_pixels;
+        m_barPath.clear();
+        if (m_pixels)
         {
-            bar.moveTo(QPoint(height() / 2, 0));
-            bar.lineTo(m_pixels - 1 + height() / 2, 0);
-            bar.arcTo(QRect(m_pixels - 1, 0, height(), height()), 90, -180);
-            bar.lineTo(height() / 2, height());
-            bar.arcTo(QRect(0, 0, height(), height()), -90, -180);
+            if (m_rounded)
+            {
+                m_barPath.moveTo(QPoint(height() / 2, 0));
+                m_barPath.lineTo(m_pixels - 1 + height() / 2, 0);
+                m_barPath.arcTo(QRect(m_pixels - 1, 0, height(), height()), 90, -180);
+                m_barPath.lineTo(height() / 2, height());
+                m_barPath.arcTo(QRect(0, 0, height(), height()), -90, -180);
+            }
+            else m_barPath.addRect(QRect(0, 0, m_pixels, height()));
         }
-        else
-        {
-            bar.addRect(QRect(0, 0, m_pixels, height()));
-        }
-
-        painter.fillPath(bar, QBrush(palette().accent()));
     }
+    if (m_drawBackGround) painter.fillPath(m_backgroundPath, palette().base());
+    if (m_pixels) painter.fillPath(m_barPath, palette().accent());
 
     painter.end();
 }

@@ -1,0 +1,2 @@
+add_executable(UltraGUIPerformance performance.cpp)
+target_link_libraries(UltraGUIPerformance PRIVATE UltraGUI)
